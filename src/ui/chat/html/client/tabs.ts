@@ -54,6 +54,10 @@ export const tabsClient = `
   //   没有锚点的草稿追加在末尾（与旧行为一致）。纯客户端内存，刷新即丢（草稿本来也不持久化）。
   var draftOrder = [];
   var draftAfter = {};
+  // [CUSTOM- 2026-12-22 草稿也可以拖进分组：draftId → groupId（纯客户端内存）。
+  // 草稿没有稳定 sessionId，所以不进 tabGroups.assignments；首条消息建出真会话时
+  // adoptDraftPosition 把它转成正式归属并随 tabGroups 持久化。
+  var draftGroup = {};
   // 拖动中的会话 id。
   var dragId = null;
   // [CUSTOM- 2026-12-03] 正在拖动的分组图标 / 原生拖影抑制 / 恢复提问期间先不显示分组。
@@ -176,21 +180,31 @@ export const tabsClient = `
     return text.slice(0, 2);
   }
 
-  /** A tab's group id, or null. Drafts never belong to a group. */
+  /** A session/restore tab's group id, or null. Drafts use draftGroupOf. */
   function groupOfTabId(id) {
     if (!id || kindOfTabId(id) === 'draft') { return null; }
     var groupId = tabGroups.assignments[id];
     return groupById(groupId) ? groupId : null;
   }
 
+  function draftGroupOf(draftId) {
+    if (!draftId || kindOfTabId(draftId) !== 'draft') { return null; }
+    var groupId = draftGroup[draftId];
+    return groupById(groupId) ? groupId : null;
+  }
+
+  /** A tab's group id across sessions, restore tabs and drafts. */
+  function groupOfModelId(id) {
+    return kindOfTabId(id) === 'draft' ? draftGroupOf(id) : groupOfTabId(id);
+  }
+
   function isGroupCollapsed(groupId) {
     return tabGroups.collapsed.indexOf(groupId) >= 0;
   }
 
-  /** Drafts are always visible; a session/restore tab is hidden only by its group. */
+  /** A draft in a collapsed group is hidden with the rest of that group. */
   function isModelVisible(model) {
-    if (model.kind === 'draft') { return true; }
-    var groupId = groupOfTabId(model.id);
+    var groupId = groupOfModelId(model.id);
     return !groupId || !isGroupCollapsed(groupId);
   }
 
@@ -241,6 +255,8 @@ export const tabsClient = `
     var offsets = {};
     for (i = 0; i < drafts.length; i++) {
       var draft = drafts[i];
+      // Grouped drafts render inside their group segment, not as top-level tabs.
+      if (draftGroupOf(draft.draftId)) { continue; }
       var item = { kind: 'tab', model: { kind: 'draft', id: draft.draftId, draft: draft } };
       var anchor = draftAfter[draft.draftId];
       if (anchor === '__front__') {
@@ -527,6 +543,12 @@ export const tabsClient = `
       memberIds.push(tabToken(assigned[ai]));
       delete tabGroups.assignments[assigned[ai]];
     }
+    for (var draftKey in draftGroup) {
+      if (Object.prototype.hasOwnProperty.call(draftGroup, draftKey)
+          && draftGroup[draftKey] === groupId) {
+        delete draftGroup[draftKey];
+      }
+    }
     replaceLayoutToken(groupToken(groupId), memberIds);
     var collapsedAt = tabGroups.collapsed.indexOf(groupId);
     if (collapsedAt >= 0) { tabGroups.collapsed.splice(collapsedAt, 1); }
@@ -541,9 +563,9 @@ export const tabsClient = `
    * Nothing is auto-expanded to find a candidate.
    */
   function ensureFocusVisible() {
-    var focused = state.focusedId;
+    var focused = state.focusedId || state.focusedDraftId;
     if (!focused) { return; }
-    var groupId = groupOfTabId(focused);
+    var groupId = groupOfModelId(focused);
     if (!groupId || !isGroupCollapsed(groupId)) { return; }
     var models = tabModels();
     var at = indexOfModelId(models, focused);
@@ -578,6 +600,9 @@ export const tabsClient = `
     draftOrder = kept;
     for (var id in draftAfter) {
       if (Object.prototype.hasOwnProperty.call(draftAfter, id) && !alive[id]) { delete draftAfter[id]; }
+    }
+    for (var gid in draftGroup) {
+      if (Object.prototype.hasOwnProperty.call(draftGroup, gid) && !alive[gid]) { delete draftGroup[gid]; }
     }
   }
 
@@ -1376,20 +1401,14 @@ export const tabsClient = `
 
   /**
    * [CUSTOM- 2026-12-03] Drag feedback: same-group / ungrouped gets the insertion
-   * line; a different group gets a whole-segment highlight. Drafts cannot be dropped
-   * into a group (they have no stable session id yet).
+   * line; a different group gets a whole-segment highlight. Drafts can join groups too.
    */
   function updateDragFeedback(x) {
     clearGroupFeedback();
     if (!dragId) { return; }
     var drop = resolveTabDrop(x);
-    // Drafts have no stable session id: they cannot join a group.
-    if (drop.groupId && kindOfTabId(dragId) === 'draft') {
-      hideInsert();
-      return;
-    }
     showInsertAt(drop.boundaryX);
-    if (drop.groupId && drop.segment && groupOfTabId(dragId) !== drop.groupId) {
+    if (drop.groupId && drop.segment && groupOfModelId(dragId) !== drop.groupId) {
       drop.segment.node.className = String(drop.segment.node.className || '') + ' drop-target';
     }
   }
@@ -1526,8 +1545,8 @@ export const tabsClient = `
       + ' order=' + boundary.ids.join(','));
     if (!fromId || !drop) { return; }
     if (fromKind === 'draft') {
-      // Drafts have no stable session id: they stay outside groups.
-      if (drop.groupId) { return; }
+      if (drop.groupId) { dropDraftIntoGroupAt(fromId, drop.groupId, drop.memberIndex); return; }
+      delete draftGroup[fromId];
       dropDraftAt(fromId, boundary.index, boundary.ids);
       return;
     }
@@ -1536,6 +1555,50 @@ export const tabsClient = `
       return;
     }
     dropTabToLayout(fromId, drop);
+  }
+
+  /** Group member ids (sessions, restore tabs and grouped drafts) in model order. */
+  function groupMemberIds(groupId) {
+    var models = tabModels();
+    var out = [];
+    for (var i = 0; i < models.length; i++) {
+      if (groupOfModelId(models[i].id) === groupId) { out.push(models[i].id); }
+    }
+    return out;
+  }
+
+  /** Drop a draft into a group: client-local draftGroup + draftAfter anchor. */
+  function dropDraftIntoGroupAt(draftId, groupId, memberIndex) {
+    if (!draftId || !groupById(groupId)) { return; }
+    var members = groupMemberIds(groupId);
+    var others = [];
+    for (var i = 0; i < members.length; i++) {
+      if (members[i] !== draftId) { others.push(members[i]); }
+    }
+    var at = Math.max(0, Math.min(memberIndex, others.length));
+    draftGroup[draftId] = groupId;
+    if (others.length === 0) {
+      delete draftAfter[draftId];
+    } else if (at <= 0) {
+      draftAfter[draftId] = '__front__';
+    } else {
+      var anchor = others[Math.min(at - 1, others.length - 1)];
+      draftAfter[draftId] = anchor;
+      var order = draftOrder.slice();
+      var fromAt = order.indexOf(draftId);
+      if (fromAt >= 0) { order.splice(fromAt, 1); }
+      var anchorAt = order.indexOf(anchor);
+      if (anchorAt >= 0) { order.splice(anchorAt + 1, 0, draftId); }
+      else if (order.indexOf(draftId) < 0) { order.push(draftId); }
+      draftOrder = order;
+    }
+    if (draftOrder.indexOf(draftId) === -1) { draftOrder.push(draftId); }
+    var collapsedAt = tabGroups.collapsed.indexOf(groupId);
+    if (collapsedAt >= 0) {
+      tabGroups.collapsed.splice(collapsedAt, 1);
+      persistTabGroups();
+    }
+    renderTabs();
   }
 
   /**
@@ -1623,8 +1686,7 @@ export const tabsClient = `
     var members = {};
     var i;
     for (i = 0; i < models.length; i++) {
-      if (models[i].kind === 'draft') { continue; }
-      var groupId = groupOfTabId(models[i].id);
+      var groupId = groupOfModelId(models[i].id);
       if (groupId) { (members[groupId] = members[groupId] || []).push(models[i].id); }
     }
     var ids = [];
@@ -1633,7 +1695,10 @@ export const tabsClient = `
       var slot = slots[i];
       if (slot.kind === 'group') {
         var list = members[slot.id] || [];
-        for (var m = 0; m < list.length; m++) { ids.push(list[m]); }
+        for (var m = 0; m < list.length; m++) {
+          if (list[m] === draftId) { at = ids.length; }
+          ids.push(list[m]);
+        }
       } else if (slot.kind === 'draft' && slot.id === draftId) {
         at = ids.length;
         ids.push(slot.id);
@@ -1722,20 +1787,29 @@ export const tabsClient = `
     else { insertAt = next.length; }
     next.splice(insertAt, 0, sessionId);
 
+    var groupedDraft = draftGroupOf(draftId);
     tabOrder = next;
     // [CUSTOM- 2026-12-03] The draft's visual slot in the mixed layout becomes the
     // new session's slot. Without this the session would fall back to the layout end.
     ensureLayout(models);
-    var layoutToken = tabToken(sessionId);
-    if (tabGroups.layout.indexOf(layoutToken) < 0) {
-      var rightToken = right ? tokenForTabId(right) : '';
-      var leftToken = left ? tokenForTabId(left) : '';
-      var rightTokenAt = rightToken ? tabGroups.layout.indexOf(rightToken) : -1;
-      var leftTokenAt = leftToken ? tabGroups.layout.indexOf(leftToken) : -1;
-      if (rightTokenAt >= 0) { tabGroups.layout.splice(rightTokenAt, 0, layoutToken); }
-      else if (leftTokenAt >= 0) { tabGroups.layout.splice(leftTokenAt + 1, 0, layoutToken); }
-      else if (!left && right) { tabGroups.layout.splice(0, 0, layoutToken); }
-      else { tabGroups.layout.push(layoutToken); }
+    if (groupedDraft) {
+      // [CUSTOM- 2026-12-22] A grouped draft's session stays in that group.
+      tabGroups.assignments[sessionId] = groupedDraft;
+      removeLayoutToken(tabToken(sessionId));
+      var collapsedAt = tabGroups.collapsed.indexOf(groupedDraft);
+      if (collapsedAt >= 0) { tabGroups.collapsed.splice(collapsedAt, 1); }
+    } else {
+      var layoutToken = tabToken(sessionId);
+      if (tabGroups.layout.indexOf(layoutToken) < 0) {
+        var rightToken = right ? tokenForTabId(right) : '';
+        var leftToken = left ? tokenForTabId(left) : '';
+        var rightTokenAt = rightToken ? tabGroups.layout.indexOf(rightToken) : -1;
+        var leftTokenAt = leftToken ? tabGroups.layout.indexOf(leftToken) : -1;
+        if (rightTokenAt >= 0) { tabGroups.layout.splice(rightTokenAt, 0, layoutToken); }
+        else if (leftTokenAt >= 0) { tabGroups.layout.splice(leftTokenAt + 1, 0, layoutToken); }
+        else if (!left && right) { tabGroups.layout.splice(0, 0, layoutToken); }
+        else { tabGroups.layout.push(layoutToken); }
+      }
     }
     // [CUSTOM- 诊断常驻（与 tabdrag 同一条规矩）：真机再报"落点不对"时，日志里能直接
     // 看到草稿在哪、两侧邻居是谁、最终插到哪。
@@ -1865,12 +1939,12 @@ export const tabsClient = `
     }
 
     // Panel members by group, in model order; the segment renders them as one run.
+    // [CUSTOM- 2026-12-22] Grouped drafts render inside their group segment too.
     var membersByGroup = {};
     var gi;
     for (gi = 0; gi < tabGroups.groups.length; gi++) { membersByGroup[tabGroups.groups[gi].id] = []; }
     for (var mi = 0; mi < models.length; mi++) {
-      if (models[mi].kind === 'draft') { continue; }
-      var memberGroup = groupOfTabId(models[mi].id);
+      var memberGroup = groupOfModelId(models[mi].id);
       if (memberGroup && membersByGroup[memberGroup]) { membersByGroup[memberGroup].push(models[mi]); }
     }
 
@@ -2092,7 +2166,7 @@ export const tabsClient = `
           tab.addEventListener('dragstart', function (event) { dragStart(tab, model, event); });
           tab.addEventListener('dragend', function () { endDrag(); });
         }
-        var groupId = groupOfTabId(model.id);
+        var groupId = groupOfModelId(model.id);
         if (groupId) { tab.setAttribute('data-group-id', groupId); }
         return tab;
   }
@@ -2562,9 +2636,20 @@ export const tabsClient = `
    * [CUSTOM- 把新草稿插到某个 tab 右侧（右键菜单的 "New Session to the Right" 与
    * "New Session in This Folder"）。锚点只是客户端内存，不写宿主 tabOrder。
    */
-  function placeDraftAfter(draftId, anchorId) {
+  function placeDraftAfter(draftId, anchorId, groupId) {
     if (!draftId) { return; }
     if (anchorId) { draftAfter[draftId] = anchorId; } else { delete draftAfter[draftId]; }
+    var targetGroup = groupId && groupById(groupId) ? groupId : null;
+    if (targetGroup) {
+      draftGroup[draftId] = targetGroup;
+      var collapsedAt = tabGroups.collapsed.indexOf(targetGroup);
+      if (collapsedAt >= 0) {
+        tabGroups.collapsed.splice(collapsedAt, 1);
+        persistTabGroups();
+      }
+    } else {
+      delete draftGroup[draftId];
+    }
     if (draftOrder.indexOf(draftId) === -1) { draftOrder.push(draftId); }
     renderTabs();
   }
@@ -2695,6 +2780,7 @@ export const tabsClient = `
     },
     discardGroups: function () {
       tabGroups = { groups: [], assignments: {}, collapsed: [], layout: [] };
+      draftGroup = {};
       groupsSuspended = false;
       persistTabGroups();
       renderTabs();

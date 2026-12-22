@@ -112,6 +112,12 @@ export class TranscriptStore {
     this.evictIfNeeded();
   }
 
+  /** Update the connection name after a live provider switch without dropping records. */
+  setAgentName(sessionId: string, agentName: string): void {
+    const transcript = this.sessions.get(sessionId);
+    if (transcript) { transcript.agentName = agentName; }
+  }
+
   /** Drop a session's transcript (session closed / agent disconnected). */
   drop(sessionId: string): void {
     const removed = this.sessions.get(sessionId);

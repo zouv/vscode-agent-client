@@ -492,6 +492,18 @@ export function styles(): string {
   /* Icon buttons in the session header (history / clock, ). */
   .outline-btn .btn-icon { display: inline-flex; align-items: center; }
   .outline-btn .btn-icon svg { display: block; width: 14px; height: 14px; }
+  /* [CUSTOM- 右侧边栏功能按钮：右下角三角标记表示可右键切换模式（紧贴图标右下角）。 */
+  .outline-btn[data-rail-menu] {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    padding: 2px 4px 2px 3px; line-height: 0;
+  }
+  .rail-menu-mark {
+    position: absolute; right: 0; bottom: 0;
+    width: 0; height: 0; pointer-events: none;
+    border-left: 3px solid transparent;
+    border-bottom: 3px solid currentColor;
+    opacity: 0.75;
+  }
   .outline-btn.on {
     background: var(--vscode-list-activeSelectionBackground);
     color: var(--vscode-list-activeSelectionForeground);
@@ -783,26 +795,42 @@ export function styles(): string {
     flex: 1; font-size: 0.8em; color: var(--vscode-descriptionForeground);
     text-transform: uppercase; letter-spacing: .04em;
   }
-  /* [CUSTOM- Details：大纲 / 详情两模式的分段控件。等宽两格，窄栏（320px）
-     也放得下；✕ 仍是独立的固定宽按钮。 */
-  .outline-mode-tabs {
-    flex: 1; min-width: 0; display: flex; gap: 2px;
-    padding: 1px; border-radius: 4px;
-    background: var(--vscode-input-background, transparent);
-  }
-  .outline-mode-tab {
-    flex: 1; min-width: 0; padding: 2px 4px; border: 1px solid transparent; border-radius: 3px;
-    background: transparent; color: var(--vscode-descriptionForeground);
-    cursor: pointer; font: inherit; font-size: 0.78em; line-height: 1.4;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .outline-mode-tab:hover { background: var(--vscode-list-hoverBackground); }
-  .outline-mode-tab.active {
-    color: var(--vscode-foreground); border-color: var(--vscode-panel-border);
-    background: var(--vscode-list-activeSelectionBackground);
-  }
   /* 列表独立滚动，不跟着 #messages 走。 */
   .outline-sidebar .outline-list { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+  /* [CUSTOM- Files 模式：当前目录的懒加载文件树。 */
+  .files-pane { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  .files-pane-head {
+    flex: none; display: flex; align-items: center; gap: 6px;
+    padding: 4px 6px 4px 8px; border-bottom: 1px solid var(--vscode-panel-border);
+    min-width: 0;
+  }
+  .files-pane-path {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.78em; color: var(--vscode-descriptionForeground);
+  }
+  .files-pane-body {
+    flex: 1; min-height: 0; min-width: 0; overflow: auto;
+    padding: 4px 0 8px; scrollbar-width: thin;
+  }
+  .filetree-row {
+    display: flex; align-items: center; gap: 4px; width: 100%;
+    padding: 2px 8px 2px 6px; border: none; background: transparent;
+    color: var(--vscode-foreground); font: inherit; font-size: 0.86em;
+    text-align: left; cursor: pointer; white-space: nowrap;
+  }
+  .filetree-row:hover { background: var(--vscode-list-hoverBackground); }
+  .filetree-row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .filetree-caret {
+    flex: none; width: 10px; text-align: center;
+    color: var(--vscode-descriptionForeground); font-size: 0.85em;
+  }
+  .filetree-icon { flex: none; display: inline-flex; align-items: center; opacity: 0.8; }
+  .filetree-icon svg { display: block; width: 12px; height: 12px; }
+  .filetree-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .files-empty {
+    padding: 12px 10px; color: var(--vscode-descriptionForeground);
+    font-size: 0.85em; overflow-wrap: anywhere;
+  }
   /* [CUSTOM- 详情栏：头部固定、正文独立滚动。卡片样式全部来自全局 .tool 规则；
      这里只补两件 #messages 之外拿不到的事：外层不限宽溢出、父卡缩进。 */
   .detail-pane {
@@ -828,6 +856,52 @@ export function styles(): string {
     flex: 1; min-height: 0; min-width: 0; overflow: auto;
     padding: 6px 8px 10px; scrollbar-width: thin;
   }
+  /* [CUSTOM- Details 列表：每张卡一张容器，Pin 按钮在卡头；当前激活卡高亮框。
+     卡片最大高度由设置项写入 --vac-detail-card-max-h，超出在卡片内部滚动。 */
+  .detail-card {
+    margin: 0 0 8px;
+    display: flex; flex-direction: column;
+    max-height: var(--vac-detail-card-max-h, 600px);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 4px;
+    background: var(--vscode-editor-background, transparent);
+    overflow: hidden;
+  }
+  .detail-card.current {
+    border-color: var(--vscode-focusBorder, var(--vscode-textLink-foreground));
+    box-shadow: 0 0 0 1px var(--vscode-focusBorder, var(--vscode-textLink-foreground));
+  }
+  .detail-card-head {
+    flex: none;
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 6px 3px 8px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+    background: var(--vscode-sideBarSectionHeader-background, transparent);
+  }
+  .detail-card-kind {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.78em; color: var(--vscode-descriptionForeground);
+  }
+  .detail-pin-btn {
+    flex: none; display: inline-flex; align-items: center; gap: 3px;
+    padding: 1px 5px; border-radius: 3px; cursor: pointer;
+    border: 1px solid transparent; background: transparent;
+    color: var(--vscode-descriptionForeground);
+    font: inherit; font-size: 0.75em; line-height: 1.4;
+  }
+  .detail-pin-btn:hover { background: var(--vscode-list-hoverBackground); }
+  .detail-pin-btn.pinned {
+    color: var(--vscode-foreground);
+    border-color: var(--vscode-panel-border);
+    background: var(--vscode-list-activeSelectionBackground);
+  }
+  .detail-pin-icon { display: inline-flex; align-items: center; }
+  .detail-pin-icon svg { display: block; width: 11px; height: 11px; }
+  .detail-card-body {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto;
+    padding: 6px 8px 8px; scrollbar-width: thin;
+  }
+  .detail-card-body .entry { margin: 0; max-width: none; align-self: stretch; }
   .detail-pane-body .tool { margin: 0 0 6px; }
   /* [CUSTOM- 详情副本不在 .messages 里，父卡缩进这条规则在那里是按 .messages
      前缀写的；这里给详情容器补等价的一条，而不是去改 #messages 的规则。 */
@@ -3547,6 +3621,12 @@ export function styles(): string {
     width: 12px; height: 12px; border-radius: 3px;
     border: 1px solid var(--vscode-panel-border);
   }
+  /* [CUSTOM- 菜单项图标（右栏模式菜单 / 文件树菜单）。 */
+  .ctx-item-icon {
+    display: inline-flex; align-items: center; vertical-align: -2px;
+    margin-right: 6px; opacity: 0.85;
+  }
+  .ctx-item-icon svg { display: block; width: 12px; height: 12px; }
   .ctx-submenu {
     position: fixed; z-index: 101;
     min-width: 160px; padding: 3px 0;

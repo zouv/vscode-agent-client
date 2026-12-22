@@ -1,7 +1,8 @@
 // 面板快捷键的纯逻辑：规范串、默认值、脏值消解与重复冲突判定。
 
 export const SHORTCUT_ACTIONS = [
-  'scrollTop', 'scrollBottom', 'focusInput', 'previousSession', 'nextSession', 'closeSession', 'restoreClosed',
+  'scrollTop', 'scrollBottom', 'focusInput', 'previousCard', 'nextCard',
+  'previousSession', 'nextSession', 'closeSession', 'restoreClosed',
 ] as const;
 
 export type ShortcutAction = typeof SHORTCUT_ACTIONS[number];
@@ -13,6 +14,8 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<ShortcutAction, string>> = Objec
   scrollTop: 'Alt+KeyA',
   scrollBottom: 'Alt+KeyE',
   focusInput: 'Alt+KeyI',
+  previousCard: 'Alt+KeyK',
+  nextCard: 'Alt+KeyJ',
   previousSession: 'Alt+KeyP',
   nextSession: 'Alt+KeyN',
   closeSession: 'Alt+KeyW',
@@ -23,6 +26,8 @@ export const SHORTCUT_ACTION_LABELS: Readonly<Record<ShortcutAction, string>> = 
   scrollTop: 'Scroll to top',
   scrollBottom: 'Scroll to bottom',
   focusInput: 'Focus the input or messages',
+  previousCard: 'Previous user or Agent message card',
+  nextCard: 'Next user or Agent message card',
   previousSession: 'Previous session',
   nextSession: 'Next session',
   closeSession: 'Close session',

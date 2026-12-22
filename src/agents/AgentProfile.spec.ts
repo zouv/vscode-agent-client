@@ -102,4 +102,10 @@ describe('agent profiles', () => {
     expect(profileFor('codex')).toMatchObject({ messageFork: true, customModels: true });
     expect(profileFor('generic')).toMatchObject({ messageFork: false, customModels: false });
   });
+
+  it('only Claude can switch providers on a live session', () => {
+    expect(profileFor('claude')).toMatchObject({ liveProviderSwitch: true });
+    expect(profileFor('codex')).toMatchObject({ liveProviderSwitch: false });
+    expect(profileFor('generic')).toMatchObject({ liveProviderSwitch: false });
+  });
 });

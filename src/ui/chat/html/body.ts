@@ -60,19 +60,9 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
             aria-label="Show record times"></button>
     <button id="nestToggle" class="nest-toggle" hidden
             title="Group sub-agent tool calls under their parent (links are inferred)">Sub-agents</button>
-    <button id="outlineBtn" class="outline-btn" hidden
-            title="Conversation outline" aria-label="Conversation outline">☰</button>
-    <div id="outline" class="outline" hidden>
-      <!-- [CUSTOM- 钉住按钮并进 .outline-head（"N messages" 同一行）：
-           .outline-head-info 是动态计数容器（render 只清它），钉住按钮是它的兄弟、静态。 -->
-      <div class="outline-head">
-        <span class="outline-head-info"></span>
-        <button id="outlinePin" class="outline-btn"
-                title="Pin to the right side" aria-label="Pin to the right side">⇥</button>
-      </div>
-      <div class="outline-tabs" data-outline-tabs role="tablist" aria-label="Outline mode"></div>
-      <div class="outline-list"></div>
-    </div>
+    <button id="outlineBtn" class="outline-btn" data-rail-menu
+            title="Right-click to choose sidebar mode" aria-label="Sidebar; right-click to choose mode"
+            aria-haspopup="menu">☰</button>
     <div id="history" class="outline" hidden>
       <!-- [CUSTOM- 与 077 同一形态：'.outline-head-info' 是 render() 清空并回填
            计数的动态容器，目录过滤 chip 与它的菜单是**兄弟节点**（静态，不会被重渲染清掉）。
@@ -188,16 +178,9 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
          .outline-head（计数行）与 .outline-list（列表）与下拉共用同一套渲染逻辑。 -->
     <div id="outlineSidebar" class="outline-sidebar" hidden>
       <div class="outline-sidebar-head">
-        <!-- [CUSTOM- Details：右栏两种模式的分段控件（大纲 / 详情）。
-             详情栏是同一根栏的第二种内容，不是第二个侧栏。 -->
-        <div class="outline-mode-tabs" role="tablist" aria-label="Sidebar mode">
-          <button type="button" class="outline-mode-tab active" data-rail-pane="outline"
-                  role="tab" aria-selected="true">Outline</button>
-          <button type="button" class="outline-mode-tab" data-rail-pane="details"
-                  role="tab" aria-selected="false">Details</button>
-        </div>
+        <span id="railTitle" class="outline-sidebar-title">Outline</span>
         <button id="outlineUnpin" class="outline-btn"
-                title="Close outline" aria-label="Close outline">✕</button>
+                title="Close sidebar" aria-label="Close sidebar">✕</button>
       </div>
       <div class="outline-tabs" data-outline-tabs role="tablist" aria-label="Outline mode"></div>
       <div class="outline-head"></div>
@@ -210,6 +193,15 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
           <span class="detail-pane-kind" hidden></span>
         </div>
         <div class="detail-pane-body"></div>
+      </div>
+      <!-- [CUSTOM- Files 模式：当前会话/草稿所选目录的懒加载文件树。 -->
+      <div id="filesPane" class="files-pane" hidden>
+        <div class="files-pane-head">
+          <span class="files-pane-path" title=""></span>
+          <button id="filesRefresh" class="outline-btn" type="button"
+                  title="Refresh files" aria-label="Refresh files">↻</button>
+        </div>
+        <div class="files-pane-body"></div>
       </div>
       <div id="outlineResize" class="outline-resize" aria-hidden="true"></div>
     </div>

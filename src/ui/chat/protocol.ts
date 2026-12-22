@@ -186,14 +186,16 @@ export interface SessionMeta {
   agentDefaultModels?: SessionConfigSelectOptions;
   /**
    * [CUSTOM- 已开始的会话也可换提供商（2026-12-07）：与草稿页同一份候选（按 agent 协议过滤）。
-   * 选中其它提供商的模型 → 客户端先弹二次确认，再发 `continueSessionWithProvider`
-   * 在目标连接上新开会话。缺省 = 不提供（与旧客户端兼容）。
+   * 选中其它提供商的模型 → 支持 `liveProviderSwitch` 的 agent 直接发 `switchProviderModel`
+   * 在同一会话切换；否则弹二次确认后发 `continueSessionWithProvider` 新建会话。
    */
   modelProviders?: ModelProviderChoice[];
   /** [CUSTOM- Explicit sub-agent model for this session (null/absent = follow the main model). */
   subagentModel?: string | null;
   /** [CUSTOM- This agent supports a separate sub-agent model (currently Claude Code). */
   subagentModelsSupported?: boolean;
+  /** [CUSTOM- This agent can switch providers on a live session by re-resuming it with new routing metadata. */
+  liveProviderSwitch?: boolean;
 }
 
 /** Incremental patch for an existing transcript entry (streaming text, status). */
@@ -302,6 +304,8 @@ export interface UiPrefs {
   inputMaxHeight?: number;
   // [CUSTOM- 2026-12-08 用户消息卡片最大高度（px）。0 = 不限制；超长正文在卡片内滚动。
   userMessageMaxHeight?: number;
+  // [CUSTOM- 2026-12-22 Details 卡片最大高度（px）。0 = 不限制；超出在卡片内部滚动。
+  detailCardMaxHeight?: number;
   // [CUSTOM- 发送快捷键：enter（默认）或 ctrlEnter。
   sendKey?: 'enter' | 'ctrlEnter';
   // [CUSTOM- 每个 agent 的默认模型（新建会话时套用）；空串/缺省 = 由 agent 决定。
@@ -468,6 +472,13 @@ export interface AgentChoice {
 }
 
 /** extension → webview */
+export interface FileTreeEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'directory';
+}
+
+/** extension → webview */
 export type ExtToChat =
   // [CUSTOM- `agentConnected` drives the empty state's copy (and whether
   // its button is "Connect" or "New session"): a sessionless panel can have
@@ -492,7 +503,7 @@ export type ExtToChat =
   // [CUSTOM- 大纲钉住/宽度偏好，随 boot 一起带回（跨窗口重载存活）。
   // [CUSTOM- 外加 tab 栏的手工顺序（同一条记录）。
   // [CUSTOM- 外加 Times 的按会话记录 + 默认值（同一条记录）。
-  | { type: 'uiPrefs'; outlineMode: 'popup' | 'sidebar'; outlineWidth: number; language?: 'en' | 'zh'; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; historyDisplayLimit?: number; historyWidth?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things'; shortcuts?: ShortcutMap }
+  | { type: 'uiPrefs'; outlineMode: 'popup' | 'sidebar'; outlineWidth: number; language?: 'en' | 'zh'; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; detailCardMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; historyDisplayLimit?: number; historyWidth?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things'; shortcuts?: ShortcutMap }
   // [CUSTOM- 设置面板的数据（回复 getSettings，也在每次 setSetting 之后重发）。宿主是唯一写者。
   | { type: 'settings'; items: SettingItem[]; language?: 'en' | 'zh' }
   // [CUSTOM- 自定义模型变了（设置面板保存 / VS Code 设置里改）：输入卡的模型菜单要立刻换
@@ -522,6 +533,8 @@ export type ExtToChat =
   | { type: 'directoryPicked'; path: string | null; purpose?: 'cwd' | 'additionalDirectories' }
   // [CUSTOM- 'Files or folders' 选择器结果（多选）。`kind` 缺省 = files（兼容旧客户端）。
   | { type: 'filesPicked'; paths: string[]; kind?: 'files' | 'folders' }
+  // [CUSTOM- Files 模式：目录列表应答（定向发回请求的面，按 requestId 对账）。
+  | { type: 'filesListed'; path: string; requestId: string; entries: FileTreeEntry[]; error?: string }
   // `draftId` 是**相关性 id，不能省**：`createSession` 会连带触发
   // `session-created → sessionsChanged → focus`，靠"收到一个新 focus 就删草稿"
   // 在慢路径/失败路径上会留下孤儿草稿或误删。
@@ -597,7 +610,7 @@ export type ChatToExt =
   // （与 tabOrder 同一形态 —— 顺序与开关都是"一整张表"，逐条 delta 反而要宿主维护版本）。
   // [CUSTOM- 快捷键**不走这里**：只能经设置面板的 `panel.shortcut.<action>` 写入，
   // 由宿主做非法值与重复键校验；setUiPref 不得覆盖 shortcuts。
-  | { type: 'setUiPref'; outlineMode?: 'popup' | 'sidebar'; outlineWidth?: number; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things' }
+  | { type: 'setUiPref'; outlineMode?: 'popup' | 'sidebar'; outlineWidth?: number; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; detailCardMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things' }
   // [CUSTOM- 设置面板：宿主是唯一写者（配置项写 VS Code 设置，面板项写 UiPrefs）。
   | { type: 'getSettings' }
   | { type: 'setSetting'; key: string; value: unknown }
@@ -732,7 +745,8 @@ export type ChatToExt =
   | { type: 'newSessionInDirectory'; sessionId: string }
   // [CUSTOM- 会话 tab 右键：复制会话（`session/fork` 不带 messageId = 在末尾分叉），
   // 新会话继承源会话的上下文与消息记录，然后自动聚焦。
-  | { type: 'duplicateSession'; sessionId: string }
+  // [CUSTOM- 2026-12-22] 源 tab 在分组里时带 `groupId`，宿主把新会话也并入同一分组。
+  | { type: 'duplicateSession'; sessionId: string; groupId?: string }
   // [CUSTOM- 带上行区间 = 只摘那一段（同一个文件可以引用多段）；不带 = 整个路径全摘。
   | { type: 'detachFile'; sessionId: string; path: string; lineStart?: number; lineEnd?: number }
   // [CUSTOM- Files dropped onto / pasted into the panel. Session
@@ -747,6 +761,9 @@ export type ChatToExt =
   | { type: 'setMode'; sessionId: string; modeId: string }
   | { type: 'setModel'; sessionId: string; modelId: string }
   | { type: 'setConfigOption'; sessionId: string; configId: string; value: string }
+  // [CUSTOM- 会话中途切换提供商（AgentProfile.liveProviderSwitch 为 true 时使用，如 Claude）：
+  // 在同一会话上切换路由环境，不新建会话。会话作用域（verifySession 之后）。
+  | { type: 'switchProviderModel'; sessionId: string; providerId?: string; modelId?: string }
   // [CUSTOM- 换提供商 = 在目标连接上新开会话（2026-12-07）。会话作用域（verifySession 之后）。
   // `providerId` 为空 = 回到 Agent 默认连接；`modelId` 可选（不设就用新会话的默认模型）；
   // `copyContext` 时把源会话最近若干条 user/assistant 消息作为首条提示带入。
@@ -762,6 +779,8 @@ export type ChatToExt =
   // [CUSTOM- 会话 tab 右键「Open working directory」：在系统文件管理器中打开该会话的 cwd。
   // **非会话作用域**（只带一个路径），所以必须在 verifySession 守卫之前处理。
   | { type: 'openDirectory'; path: string }
+  // [CUSTOM- Files 模式：按需列出目录直接子项（非会话作用域，草稿页也能用）。
+  | { type: 'listFiles'; path: string; requestId: string }
   | { type: 'openTerminal'; sessionId: string; terminalId: string }
   | { type: 'copy'; text: string }
   // webview 控制台 → 扩展侧输出通道的日志桥。

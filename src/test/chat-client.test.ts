@@ -45,6 +45,8 @@ import { transcriptViewClient } from '../ui/chat/html/client/transcriptView';
 import { outlineClient } from '../ui/chat/html/client/outline';
 // [CUSTOM- Details 栏（右栏第二模式）。
 import { detailPaneClient } from '../ui/chat/html/client/detailPane';
+// [CUSTOM- Files 栏（右栏第三模式）。
+import { filesPaneClient } from '../ui/chat/html/client/filesPane';
 import { stickyUserClient } from '../ui/chat/html/client/stickyUser';
 // [CUSTOM- The start card (connect phases + the auto-connect switch).
 import { stateCardClient } from '../ui/chat/html/client/stateCard';
@@ -422,7 +424,7 @@ function loadClient(
   // [CUSTOM- `sessionMenu` joined the list for its own suite: unlike
   // boot, its IIFE runs nothing at load time (init() is called by boot, and here by
   // the test), so loading it costs the record-layer tests nothing.
-  for (const source of [domClient, iconsClient, mermaidClient, linksClient, toolCallViewClient, transcriptViewClient, permissionViewClient, permissionDrawerClient, outlineClient, detailPaneClient, sessionMenuClient, directoryMenuClient, modelOrderClient, composerClient, tabsClient, timesClient, tailClient, autoExpandClient, shortcutsClient, settingsPanelClient, perfClient, stickyUserClient, elicitationViewClient, stateCardClient, contextMenuClient, popoverClient, agentMapClient, contextTipClient, findBarClient]) {
+  for (const source of [domClient, iconsClient, mermaidClient, linksClient, toolCallViewClient, transcriptViewClient, permissionViewClient, permissionDrawerClient, outlineClient, detailPaneClient, filesPaneClient, sessionMenuClient, directoryMenuClient, modelOrderClient, composerClient, tabsClient, timesClient, tailClient, autoExpandClient, shortcutsClient, settingsPanelClient, perfClient, stickyUserClient, elicitationViewClient, stateCardClient, contextMenuClient, popoverClient, agentMapClient, contextTipClient, findBarClient]) {
     new Function('window', 'document', source)(win, doc);
   }
   return { NS, metrics, doc, docListeners, jumps, timers, win };
@@ -996,9 +998,7 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
     const container = new StubNode('div');
     NS.transcriptView.init(container);
     for (const entry of entries) { NS.transcriptView.append(entry, undefined); }
-    const drawer = new StubNode('div');
-    // [CUSTOM- 下拉的计数区现在在 .outline-head-info 里（钉住按钮并进了
-    // .outline-head 同一行），init 查的是 .outline-head-info，桩要照这个结构搭。
+    const sidebar = new StubNode('div'); sidebar.className = 'outline-sidebar';
     const head = new StubNode('div'); head.className = 'outline-head';
     const headInfo = new StubNode('span'); headInfo.className = 'outline-head-info';
     head.appendChild(headInfo);
@@ -1006,10 +1006,13 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
     tabs.className = 'outline-tabs';
     tabs.setAttribute('data-outline-tabs', '');
     const list = new StubNode('div'); list.className = 'outline-list';
-    drawer.appendChild(head); drawer.appendChild(tabs); drawer.appendChild(list);
-    NS.outline.init(new StubNode('div'), drawer, new StubNode('button'));
+    sidebar.appendChild(head); sidebar.appendChild(tabs); sidebar.appendChild(list);
+    const originalQs = NS.dom.qs;
+    NS.dom.qs = (id: string) => (id === 'outlineSidebar' ? sidebar : originalQs(id));
+    NS.outline.init(new StubNode('div'), null, new StubNode('button'));
+    NS.dom.qs = originalQs;
     NS.outline.open();
-    return drawer;
+    return sidebar;
   }
 
   test('anchors are user+assistant only; each row carries icon / time / text / jump id / title', () => {
@@ -1037,18 +1040,8 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
     assert.ok(rows[0].title.length > 0, 'row title carries the full text for hover');
   });
 
-  test('a pinned outline is hidden while there is nothing to navigate', () => {
-    // [CUSTOM- Reported: the FIRST open of the panel showed a docked
-    // "OUTLINE / No messages yet" column beside the empty state, squeezing the empty
-    // state out of the middle of the panel. 045's rule ("no anchors ⇒ no outline") had
-    // only ever been applied to the ☰ button; the pinned column ignored it.
+  test('the sidebar opens directly (no pin step) and shows the empty outline calm state', () => {
     const messages = new StubNode('div');
-    const drawer = new StubNode('div');
-    const head = new StubNode('div'); head.className = 'outline-head';
-    const headInfo = new StubNode('span'); headInfo.className = 'outline-head-info';
-    const list = new StubNode('div'); list.className = 'outline-list';
-    head.appendChild(headInfo);
-    drawer.appendChild(head); drawer.appendChild(list);
     const sidebar = new StubNode('div'); sidebar.className = 'outline-sidebar'; sidebar.hidden = true;
     const sideHead = new StubNode('div'); sideHead.className = 'outline-head';
     const sideList = new StubNode('div'); sideList.className = 'outline-list';
@@ -1057,27 +1050,24 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
 
     const { NS } = loadClient({
       outlineSidebar: sidebar,
-      outlinePin: new StubNode('button'),
       outlineUnpin: new StubNode('button'),
       outlineResize: new StubNode('div'),
-    });
+    }, { syncFrames: true });
     NS.transcriptView.init(messages);
-    NS.outline.init(messages, drawer, button);
-    // The persisted preference from an earlier run: the outline was PINNED. This is
-    // the boot path that produced the screenshot.
+    NS.outline.init(messages, null, button);
+    // legacy stored prefs (no per-session open state) migrate to open.
     NS.outline.applyPrefs({ outlineMode: 'sidebar', outlineWidth: 240 });
-    // The preference alone must not paint a column: pinning says WHERE the outline
-    // lives, never that there is something to put in it.
-    assert.strictEqual(sidebar.hidden, true, 'pinned, but nothing to navigate ⇒ no docked column');
+    assert.strictEqual(sidebar.hidden, false, 'default opening is the sidebar itself');
+    assert.ok(sideHead.textContent.includes('No messages yet'));
 
-    // boot then invalidates the outline after hydrating (here: an empty transcript).
     NS.outline.invalidate();
-    assert.strictEqual(button.hidden, true, 'and no ☰ button either');
+    assert.strictEqual(button.hidden, false,
+      'the sidebar button stays reachable for the Files / Details modes');
 
     NS.transcriptView.append({ id: 'u1', kind: 'user', at: 1, text: 'hi' }, undefined);
-    // boot calls this on every append/revise; it is what re-runs the check.
     NS.outline.invalidate();
-    assert.strictEqual(sidebar.hidden, false, 'the pinned column comes back with the first message');
+    assert.strictEqual(sidebar.hidden, false);
+    assert.strictEqual(sideList.querySelectorAll('.outline-item').length, 1);
   });
 
   test('invalidate re-renders on the next frame, and only when a row changed', () => {
@@ -1125,25 +1115,26 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
     assert.ok(tool, 'the tool record has a card row');
     assert.strictEqual(tool.querySelector('.outline-type')!.textContent, 'Bash');
     assert.strictEqual(tool.querySelector('.outline-text')!.textContent, 'npm test');
-    assert.ok(drawer.querySelector('.outline-head-info')!.textContent.includes('3 cards'));
+    assert.ok(drawer.querySelector('.outline-head')!.textContent.includes('3 cards'));
   });
 
   test('a tool-only transcript still exposes the outline', () => {
     const { NS } = loadClient({
-      outlinePin: new StubNode('button'),
       outlineUnpin: new StubNode('button'),
       outlineResize: new StubNode('div'),
     });
     const messages = new StubNode('div');
-    const drawer = new StubNode('div');
-    const head = new StubNode('div'); head.className = 'outline-head';
-    const info = new StubNode('span'); info.className = 'outline-head-info';
-    head.appendChild(info);
-    const list = new StubNode('div'); list.className = 'outline-list';
-    drawer.appendChild(head); drawer.appendChild(list);
+    const sidebar = new StubNode('div'); sidebar.className = 'outline-sidebar';
+    const sideHead = new StubNode('div'); sideHead.className = 'outline-head';
+    const tabs = new StubNode('div'); tabs.className = 'outline-tabs'; tabs.setAttribute('data-outline-tabs', '');
+    const sideList = new StubNode('div'); sideList.className = 'outline-list';
+    sidebar.appendChild(sideHead); sidebar.appendChild(tabs); sidebar.appendChild(sideList);
     const button = new StubNode('button');
+    const originalQs = NS.dom.qs;
+    NS.dom.qs = (id: string) => (id === 'outlineSidebar' ? sidebar : originalQs(id));
     NS.transcriptView.init(messages);
-    NS.outline.init(messages, drawer, button);
+    NS.outline.init(messages, null, button);
+    NS.dom.qs = originalQs;
     NS.transcriptView.append({
       id: 't1', kind: 'tool', at: 1, toolCallId: 'tc1',
       toolView: { toolCallId: 'tc1', title: 'Bash', kind: 'execute', status: 'completed', toolName: 'Bash' },
@@ -1153,7 +1144,7 @@ suite('chat client logic: conversation outline (stub DOM)', () => {
 
     NS.outline.open();
     NS.outline.setTab('cards', false);
-    assert.strictEqual(drawer.querySelectorAll('.outline-item').length, 1);
+    assert.strictEqual(sideList.querySelectorAll('.outline-item').length, 1);
   });
 
   test('switching the tab persists outlineTab and applyPrefs restores it', () => {
@@ -1709,6 +1700,86 @@ suite('chat client logic: tab strip (stub DOM)', () => {
     NS.tabs.setGroupsSuspended(false);
     assert.strictEqual(els.tabs.querySelectorAll('.tab-group[data-group-id]').length, 1,
       'Restore brings the group segments back with the tabs');
+  });
+
+  test('a draft can be dragged into a group and keeps that group after it becomes a session', () => {
+    const { NS, els, doc } = tabStrip();
+    const posted: Array<Record<string, unknown>> = [];
+    NS.bridge.post = (message: Record<string, unknown>) => { posted.push(message); };
+    NS.tabs.setSessions([summary('s1'), summary('s2'), summary('s3')]);
+    NS.tabs.applyPrefs({
+      tabGroups: {
+        groups: [{ id: 'g1', name: 'Core', color: 'blue' }],
+        assignments: { s1: 'g1' },
+        collapsed: [],
+      },
+    });
+    NS.tabs.setDrafts([{ draftId: 'd1', cwd: null }], 'd1');
+    const segment = () => els.tabs.querySelectorAll('.tab-group')
+      .find(s => s.getAttribute('data-group-id') === 'g1')!;
+    let group = segment();
+    group.rectLeft = 240; group.rectWidth = 120;
+    const tabs = els.tabs.querySelectorAll('.tab');
+    for (let i = 0; i < tabs.length; i++) {
+      tabs[i].rectLeft = 100 + i * 60; tabs[i].rectWidth = 40;
+    }
+    const draftTab = tabs.find(t => t.getAttribute('data-draft-id') === 'd1')!;
+    draftTab.dispatch('dragstart', {
+      target: draftTab, preventDefault: () => {}, dataTransfer: { setData: () => {} },
+    });
+    dragOver(els.tabStrip, 260);
+    assert.ok(String(segment().className).includes('drop-target'),
+      'the target group is highlighted for a draft too');
+    assert.strictEqual(insertLine(doc).hidden, false);
+    dropAt(els.tabStrip, 260);
+    group = segment();
+    assert.strictEqual(group.querySelectorAll('.tab').length, 2,
+      'the draft now renders inside the group segment');
+    assert.ok(group.querySelector('.tab-draft'), 'and keeps its draft identity');
+
+    NS.tabs.adoptDraftPosition('d1', 'fresh');
+    const saved = posted.filter(m => m.type === 'setUiPref').pop() as {
+      tabGroups: { assignments: Record<string, string>; layout: string[] };
+    };
+    assert.strictEqual(saved.tabGroups.assignments.fresh, 'g1',
+      'the session created from the draft joins the group');
+    assert.ok(!saved.tabGroups.layout.includes('tab:fresh'),
+      'and is rendered through the group token, not as a bare tab');
+  });
+
+  test('a grouped draft can be dragged back out to the ungrouped run', () => {
+    const { NS, els } = tabStrip();
+    NS.tabs.setSessions([summary('s1'), summary('s2'), summary('s3')]);
+    NS.tabs.applyPrefs({
+      tabOrder: ['s1', 's2', 's3'],
+      tabGroups: {
+        groups: [{ id: 'g1', name: 'Core', color: 'blue' }],
+        assignments: { s1: 'g1' },
+        collapsed: [],
+        layout: ['group:g1', 'tab:s2', 'tab:s3'],
+      },
+    });
+    NS.tabs.setGroupsSuspended(false);
+    NS.tabs.setDrafts([{ draftId: 'd1', cwd: null }], 'd1');
+    NS.tabs.placeDraftAfter('d1', 's1', 'g1');
+    const segment = els.tabs.querySelectorAll('.tab-group')
+      .find(s => s.getAttribute('data-group-id') === 'g1')!;
+    assert.ok(segment.querySelector('.tab-draft'), 'draft starts inside the group');
+
+    const all = els.tabs.querySelectorAll('.tab');
+    for (let i = 0; i < all.length; i++) {
+      all[i].rectLeft = 100 + i * 60; all[i].rectWidth = 40;
+    }
+    segment.rectLeft = 100; segment.rectWidth = 100;
+    const draftTab = all.find(t => t.getAttribute('data-draft-id') === 'd1')!;
+    draftTab.dispatch('dragstart', {
+      target: draftTab, preventDefault: () => {}, dataTransfer: { setData: () => {} },
+    });
+    dropAt(els.tabStrip, 10000);
+    assert.strictEqual(els.tabs.querySelectorAll('.tab-group')
+      .find(s => s.getAttribute('data-group-id') === 'g1')!
+      .querySelectorAll('.tab').length, 1, 'the draft leaves the group');
+    assert.ok(els.tabs.querySelector('.tab-draft'), 'and remains visible as an ungrouped draft');
   });
 
   test('a tab can be dragged into another group and back out to ungrouped', () => {
@@ -3121,16 +3192,10 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     const sidebar = mk('outline-sidebar');
     sidebar.hidden = true;
     const head = mk('outline-sidebar-head');
-    const modes = mk('outline-mode-tabs');
-    const outlineMode = new StubNode('button');
-    outlineMode.className = 'outline-mode-tab';
-    outlineMode.setAttribute('data-rail-pane', 'outline');
-    const detailsMode = new StubNode('button');
-    detailsMode.className = 'outline-mode-tab';
-    detailsMode.setAttribute('data-rail-pane', 'details');
-    modes.appendChild(outlineMode);
-    modes.appendChild(detailsMode);
-    head.appendChild(modes);
+    const railTitle = new StubNode('span');
+    railTitle.className = 'outline-sidebar-title';
+    railTitle.textContent = 'Outline';
+    head.appendChild(railTitle);
     const tabs = mk('outline-tabs');
     tabs.setAttribute('data-outline-tabs', '');
     const sideHead = mk('outline-head');
@@ -3149,11 +3214,24 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     const detailBody = mk('detail-pane-body');
     detail.appendChild(detailHead);
     detail.appendChild(detailBody);
+    const files = mk('files-pane');
+    files.hidden = true;
+    const filesHead = mk('files-pane-head');
+    const filesPath = new StubNode('span');
+    filesPath.className = 'files-pane-path';
+    const filesRefresh = new StubNode('button');
+    filesRefresh.className = 'outline-btn';
+    filesHead.appendChild(filesPath);
+    filesHead.appendChild(filesRefresh);
+    const filesBody = mk('files-pane-body');
+    files.appendChild(filesHead);
+    files.appendChild(filesBody);
     sidebar.appendChild(head);
     sidebar.appendChild(tabs);
     sidebar.appendChild(sideHead);
     sidebar.appendChild(sideList);
     sidebar.appendChild(detail);
+    sidebar.appendChild(files);
     const drawer = new StubNode('div');
     const drawerHead = mk('outline-head');
     const info = new StubNode('span');
@@ -3163,7 +3241,11 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     drawer.appendChild(drawerHead);
     drawer.appendChild(drawerList);
     const resize = mk('outline-resize');
-    return { messages, sidebar, sideHead, sideList, drawer, detail, detailBody, kind, outlineMode, detailsMode, resize };
+    const railButton = new StubNode('button');
+    return {
+      messages, sidebar, sideHead, sideList, drawer, detail, detailBody, kind,
+      files, filesBody, filesPath, filesRefresh, railTitle, railButton, resize,
+    };
   }
 
   function setup(): Record<string, any> {
@@ -3172,12 +3254,16 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
       messages: rail.messages,
       outlineSidebar: rail.sidebar,
       detailPane: rail.detail,
+      filesPane: rail.files,
+      filesRefresh: rail.filesRefresh,
+      railTitle: rail.railTitle,
       outlineResize: rail.resize,
     };
     const h = loadClient(elements);
     h.NS.transcriptView.init(rail.messages);
-    h.NS.outline.init(rail.messages, rail.drawer, new StubNode('button'));
+    h.NS.outline.init(rail.messages, rail.drawer, rail.railButton);
     h.NS.detailPane.init();
+    h.NS.filesPane.init();
     return { ...rail, ...h };
   }
 
@@ -3202,25 +3288,76 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     h.NS.detailPane.open('t1');
   }
 
-  test('the context menu offers "Open in details" for tool records only', () => {
+  test('the context menu offers "Open in details" for every record kind', () => {
     const h = setup();
     addTool(h.NS);
     h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 2, text: 'hi' }, undefined);
-    // A tool record whose view model has not arrived is an empty shell: nothing to show.
-    h.NS.transcriptView.append({ id: 't2', kind: 'tool', at: 3, toolCallId: 'tc2' }, undefined);
+    h.NS.transcriptView.append({ id: 'a1', kind: 'assistant', at: 3, text: 'hello' }, undefined);
+    h.NS.transcriptView.append({ id: 't2', kind: 'tool', at: 4, toolCallId: 'tc2' }, undefined);
 
     const nodeOf = (id: string) => {
       const node = new StubNode('div');
       node.setAttribute('data-entry-id', id);
       return node;
     };
-    const toolItems = h.NS.contextMenu.itemsFor(nodeOf('t1')) as Array<{ label: string }>;
-    assert.ok(toolItems.some(i => i.label === 'Open in details'), 'the tool record offers it');
-    const userItems = h.NS.contextMenu.itemsFor(nodeOf('u1')) as Array<{ label: string }>;
-    assert.ok(!userItems.some(i => i.label === 'Open in details'), 'a user message does not');
-    const shellItems = h.NS.contextMenu.itemsFor(nodeOf('t2')) as Array<{ label: string }>;
-    assert.ok(!shellItems.some(i => i.label === 'Open in details'),
-      'without a view model there is no card to copy');
+    for (const id of ['t1', 'u1', 'a1', 't2']) {
+      const items = h.NS.contextMenu.itemsFor(nodeOf(id)) as Array<{ label: string }>;
+      assert.ok(items.some(i => i.label === 'Open in details'), `${id} offers Open in details`);
+    }
+  });
+
+  test('Details renders non-tool cards (user / assistant) too', () => {
+    const h = setup();
+    h.NS.dom.setSanitizedHtml = (node: StubNode, html: string) => { node.textContent = html; };
+    h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 2, text: 'question text' }, undefined);
+    h.NS.transcriptView.append({ id: 'a1', kind: 'assistant', at: 3, text: 'answer text', html: '<p>answer text</p>' }, undefined);
+    h.NS.detailPane.setFocus('s1');
+    h.NS.detailPane.open('u1');
+    let card = h.detailBody.querySelector('.detail-card') as StubNode;
+    assert.ok(card, 'user record renders as a Details card');
+    assert.ok(card.querySelector('.bubble-body')!.textContent.includes('question text'));
+    h.NS.detailPane.open('a1');
+    card = h.detailBody.querySelector('.detail-card') as StubNode;
+    assert.ok(card.querySelector('.bubble-body')!.textContent.includes('answer text'));
+  });
+
+  test('Details pins cards in reverse pin order and highlights the temporary active card', () => {
+    const h = setup();
+    addTool(h.NS);
+    h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 2, text: 'user card' }, undefined);
+    h.NS.detailPane.setFocus('s1');
+    const clickPin = (card: StubNode) => {
+      (card.querySelector('.detail-pin-btn') as StubNode).dispatch('click', {
+        preventDefault: () => {}, stopPropagation: () => {},
+      });
+    };
+    const ids = () => h.detailBody.querySelectorAll('.detail-card').map((c: StubNode) => c.getAttribute('data-detail-entry'));
+
+    h.NS.detailPane.open('u1');
+    let cards = h.detailBody.querySelectorAll('.detail-card');
+    assert.deepStrictEqual(ids(), ['u1']);
+    assert.ok(cards[0].className.includes('current'), 'temporary active card has the highlight');
+    assert.strictEqual(cards[0].querySelector('.detail-pin-label')!.textContent, 'Pin');
+    clickPin(cards[0]);
+    cards = h.detailBody.querySelectorAll('.detail-card');
+    assert.strictEqual(cards[0].querySelector('.detail-pin-label')!.textContent, 'Unpin');
+
+    h.NS.detailPane.open('t1');
+    assert.deepStrictEqual(ids(), ['t1', 'u1'], 'new temporary card sits above pinned cards');
+    cards = h.detailBody.querySelectorAll('.detail-card');
+    assert.ok(cards[0].className.includes('current'));
+    assert.ok(!cards[1].className.includes('current'));
+    clickPin(cards[0]);
+    assert.deepStrictEqual(ids(), ['t1', 'u1'], 'pinning keeps newest pinned card first');
+
+    h.NS.detailPane.open('u1');
+    assert.deepStrictEqual(ids(), ['t1', 'u1'], 'opening an already pinned card does not reorder');
+    cards = h.detailBody.querySelectorAll('.detail-card');
+    assert.ok(!cards[0].className.includes('current'));
+    assert.ok(cards[1].className.includes('current'), 'the existing pinned card gets the highlight');
+
+    clickPin(cards[1]);
+    assert.deepStrictEqual(ids(), ['t1'], 'unpinning the active card removes it from the Details pane');
   });
 
   test('opening from the menu switches the rail to Details and renders the card', () => {
@@ -3339,24 +3476,32 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     assert.strictEqual(h.NS.outline.pane(), 'details');
   });
 
-  test('Details keeps its own width; the outline width is restored untouched', () => {
+  test('Outline / Details / Files each keep their own width', () => {
     const h = setup();
     h.NS.outline.applyPrefs({ outlineMode: 'sidebar', outlineWidth: 240 });
     assert.strictEqual(h.sidebar.style.width, '240px');
 
-    h.NS.outline.setPane('details');
-    assert.strictEqual(h.sidebar.style.width, '420px', 'default max(outline width, 420px)');
+    h.NS.outline.setPane('files');
+    assert.strictEqual(h.sidebar.style.width, '280px', 'Files default max(outline width, 280px)');
+    h.resize.dispatch('pointerdown', { clientX: 500, pointerId: 1, preventDefault: () => {} });
+    h.resize.dispatch('pointermove', { clientX: 450 });
+    h.resize.dispatch('pointerup', { clientX: 450, pointerId: 1 });
+    assert.strictEqual(h.sidebar.style.width, '330px', 'dragging Files changes only Files width');
 
-    // Drag the shared handle while Details owns the width.
+    h.NS.outline.setPane('outline');
+    assert.strictEqual(h.sidebar.style.width, '240px', 'Outline width was untouched');
+
+    h.NS.outline.setPane('details');
+    assert.strictEqual(h.sidebar.style.width, '420px', 'Details default max(outline width, 420px)');
     h.resize.dispatch('pointerdown', { clientX: 500, pointerId: 1, preventDefault: () => {} });
     h.resize.dispatch('pointermove', { clientX: 450 });
     h.resize.dispatch('pointerup', { clientX: 450, pointerId: 1 });
     assert.strictEqual(h.sidebar.style.width, '470px', 'the drag widened the Details pane');
 
     h.NS.outline.setPane('outline');
-    assert.strictEqual(h.sidebar.style.width, '240px',
-      'the outline keeps the width it had before Details; the drag did not overwrite it');
-
+    assert.strictEqual(h.sidebar.style.width, '240px');
+    h.NS.outline.setPane('files');
+    assert.strictEqual(h.sidebar.style.width, '330px', 'Files remembers its own width');
     h.NS.outline.setPane('details');
     assert.strictEqual(h.sidebar.style.width, '470px', 'Details remembers its own width');
   });
@@ -3383,6 +3528,146 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     assert.strictEqual(detailText.textContent, '<p>BOTH</p>', 'so did the detail host');
     assert.strictEqual(applied.filter(a => a.html === '<p>BOTH</p>').length, 2,
       'the rendered HTML was applied to both still-connected hosts');
+  });
+
+  test('Details card max height setting updates the CSS variable (0 = no limit)', () => {
+    const h = setup();
+    const props: Record<string, string> = {};
+    (h.doc.body as StubNode).style = {
+      setProperty: (name: string, value: string) => { props[name] = value; },
+    } as unknown as Record<string, string>;
+    h.NS.detailPane.applyUiPrefs({ detailCardMaxHeight: 500 });
+    assert.strictEqual(props['--vac-detail-card-max-h'], '500px');
+    h.NS.detailPane.applyUiPrefs({ detailCardMaxHeight: 0 });
+    assert.strictEqual(props['--vac-detail-card-max-h'], 'none');
+  });
+
+  test('left-clicking the rail button keeps the icon node attached (no popup desync)', () => {
+    const h = setup();
+    h.NS.tabs.currentCwd = () => '/work/proj';
+    h.NS.bridge.post = () => {};
+    h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 1, text: 'hi' }, undefined);
+    h.NS.outline.invalidate();
+    const icon = h.railButton.querySelector('.btn-icon') as StubNode;
+    assert.ok(icon, 'button has an icon child');
+    h.railButton.dispatch('click', { preventDefault: () => {} });
+    assert.strictEqual(h.NS.outline.isOpen(), true, 'left click opens the right sidebar');
+    assert.strictEqual(h.sidebar.hidden, false);
+    assert.ok(h.railButton.contains(icon), 'the clicked icon child was not detached by a rebuild');
+    h.railButton.dispatch('click', { preventDefault: () => {} });
+    assert.strictEqual(h.NS.outline.isOpen(), false, 'second click closes');
+  });
+
+  test('right rail button exposes Outline / Details / Files with icons and swaps its own icon', () => {
+    const h = setup();
+    h.NS.tabs.currentCwd = () => '/work/proj';
+    const posted: Array<Record<string, unknown>> = [];
+    h.NS.bridge.post = (m: Record<string, unknown>) => { posted.push(m); };
+    assert.ok(h.railButton.querySelector('.btn-icon'), 'button shows a mode icon');
+    assert.ok(h.railButton.querySelector('.rail-menu-mark'), 'bottom-right corner marks the right-click menu');
+    const menuTarget = new StubNode('button');
+    menuTarget.setAttribute('data-rail-menu', '');
+    const items = h.NS.contextMenu.itemsFor(menuTarget) as Array<{ label: string; icon: string; run: () => void }>;
+    assert.deepStrictEqual(items.map(i => i.label), ['Outline', 'Details', 'Files']);
+    assert.deepStrictEqual(items.map(i => i.icon), ['outline', 'details', 'files']);
+
+    items[2].run();
+    assert.strictEqual(h.NS.outline.pane(), 'files');
+    assert.strictEqual(h.sidebar.hidden, false);
+    assert.strictEqual(h.files.hidden, false);
+    assert.strictEqual(h.sideList.hidden, true);
+    assert.strictEqual(h.railTitle.textContent, 'Files');
+    assert.ok(h.railButton.getAttribute('aria-label')!.includes('Files'));
+    assert.ok(h.railButton.querySelector('.rail-menu-mark'), 'marker survives the icon swap');
+    assert.ok(posted.some(m => m.type === 'listFiles' && m.path === '/work/proj'),
+      'entering Files requests the current selected directory');
+  });
+
+  test('Files mode loads a lazy tree, opens files on click, and expands folders', () => {
+    const h = setup();
+    h.NS.tabs.currentCwd = () => '/work/proj';
+    const posted: Array<Record<string, unknown>> = [];
+    h.NS.bridge.post = (m: Record<string, unknown>) => { posted.push(m); };
+    h.NS.bridge.postForSession = (m: Record<string, unknown>) => { posted.push(m); };
+    h.NS.outline.setPane('files');
+    const rootAsk = posted.find(m => m.type === 'listFiles') as Record<string, unknown>;
+    assert.ok(rootAsk, 'root directory listing is requested');
+    assert.strictEqual(rootAsk.path, '/work/proj');
+    assert.strictEqual(h.filesPath.textContent, '/work/proj');
+
+    h.NS.filesPane.onListed({
+      type: 'filesListed', path: '/work/proj', requestId: rootAsk.requestId,
+      entries: [
+        { name: 'src', path: '/work/proj/src', kind: 'directory' },
+        { name: 'README.md', path: '/work/proj/README.md', kind: 'file' },
+      ],
+    });
+    let rows = h.filesBody.querySelectorAll('.filetree-row');
+    assert.strictEqual(rows.length, 2);
+    assert.strictEqual(rows[0].getAttribute('data-tree-kind'), 'directory');
+    assert.strictEqual(rows[1].getAttribute('data-tree-path'), '/work/proj/README.md');
+
+    posted.length = 0;
+    rows[1].dispatch('click', { preventDefault: () => {}, stopPropagation: () => {} });
+    assert.deepStrictEqual(posted.filter(m => m.type === 'openFile'),
+      [{ type: 'openFile', path: '/work/proj/README.md' }], 'single click opens the file');
+
+    posted.length = 0;
+    rows[0].dispatch('click', { preventDefault: () => {}, stopPropagation: () => {} });
+    const dirAsk = posted.find(m => m.type === 'listFiles') as Record<string, unknown>;
+    assert.ok(dirAsk, 'expanding a folder requests its children');
+    assert.strictEqual(dirAsk.path, '/work/proj/src');
+    h.NS.filesPane.onListed({
+      type: 'filesListed', path: '/work/proj/src', requestId: dirAsk.requestId,
+      entries: [{ name: 'main.ts', path: '/work/proj/src/main.ts', kind: 'file' }],
+    });
+    rows = h.filesBody.querySelectorAll('.filetree-row');
+    assert.strictEqual(rows.length, 3, 'child row is rendered under the expanded folder');
+    assert.ok(rows.some((row: StubNode) => row.querySelector('.filetree-label')!.textContent.includes('main.ts')),
+      'the expanded child file is rendered');
+  });
+
+  test('Files tree right-click offers Open / Add Reference / containing folder / Copy Path', () => {
+    const h = setup();
+    const copied: string[] = [];
+    const openedDirectories: string[] = [];
+    const references: Array<{ path: string; kind: string }> = [];
+    h.NS.bridge.copy = (text: string) => { copied.push(text); };
+    h.NS.bridge.post = (m: Record<string, unknown>) => {
+      if (m.type === 'openDirectory') { openedDirectories.push(String(m.path)); }
+    };
+    h.NS.composer.addReference = (path: string, kind: string) => { references.push({ path, kind }); return true; };
+    const row = new StubNode('button');
+    row.className = 'filetree-row is-file';
+    row.setAttribute('data-tree-path', '/work/proj/src/main.ts');
+    row.setAttribute('data-tree-kind', 'file');
+    const items = h.NS.contextMenu.itemsFor(row) as Array<{ label: string; run: () => void }>;
+    assert.deepStrictEqual(items.map(i => i.label),
+      ['Open', 'Add Reference', 'Open Containing Folder', 'Copy Path']);
+
+    items[1].run();
+    assert.deepStrictEqual(references, [{ path: '/work/proj/src/main.ts', kind: 'file' }]);
+    items[2].run();
+    assert.deepStrictEqual(openedDirectories, ['/work/proj/src/main.ts'],
+      'revealFileInOS on the file opens its containing folder');
+    items[3].run();
+    assert.deepStrictEqual(copied, ['/work/proj/src/main.ts']);
+  });
+
+  test('Open in details from Files mode switches the rail to Details', () => {
+    const h = setup();
+    h.NS.tabs.currentCwd = () => '/work/proj';
+    h.NS.bridge.post = () => {};
+    addTool(h.NS);
+    h.NS.detailPane.setFocus('s1');
+    h.NS.outline.setPane('files');
+    assert.strictEqual(h.NS.outline.pane(), 'files');
+    h.NS.detailPane.open('t1');
+    assert.strictEqual(h.NS.outline.pane(), 'details');
+    assert.strictEqual(h.files.hidden, true);
+    assert.strictEqual(h.detail.hidden, false);
+    assert.ok(h.railButton.getAttribute('aria-label')!.includes('Details'),
+      'button icon/label follows the switch');
   });
 });
 
@@ -5156,18 +5441,20 @@ suite('chat client logic: outline active row at the bottom (stub DOM)', () => {
   } {
     const messages = new StubNode('div');
     const button = new StubNode('button');
-    const drawer = new StubNode('div');
-    const head = new StubNode('span');
-    const list = new StubNode('div');
-    head.className = 'outline-head-info';
-    list.className = 'outline-list';
-    drawer.appendChild(head);
-    drawer.appendChild(list);
+    const sidebar = new StubNode('div');
+    sidebar.className = 'outline-sidebar';
+    const head = new StubNode('div'); head.className = 'outline-head';
+    const list = new StubNode('div'); list.className = 'outline-list';
+    sidebar.appendChild(head);
+    sidebar.appendChild(list);
 
     const { NS } = loadClient({}, { syncFrames: true });
+    const originalQs = NS.dom.qs;
+    NS.dom.qs = (id: string) => (id === 'outlineSidebar' ? sidebar : originalQs(id));
     NS.transcriptView.init(messages);
     for (const entry of entries) { NS.transcriptView.append(entry, undefined); }
-    NS.outline.init(messages, drawer, button);
+    NS.outline.init(messages, null, button);
+    NS.dom.qs = originalQs;
     NS.outline.open();
 
     // Positions are only known after the nodes exist: spread them out so the two
@@ -5177,7 +5464,7 @@ suite('chat client logic: outline active row at the bottom (stub DOM)', () => {
     nodes[1].offsetTop = 560;
     messages.clientHeight = 500;
     messages.scrollHeight = 620;
-    return { NS, messages, list, drawer };
+    return { NS, messages, list, drawer: list };
   }
 
   /**
@@ -7649,6 +7936,14 @@ suite('chat panel markup: 底部栏与消息列的承重结构 (stub markup, ..1
     }
   });
 
+  test('右侧边栏不再有 Outline/Details 分段 tab，且包含 Files 面板', () => {
+    const sidebar = inside('<div id="outlineSidebar"', '<div id="emptyState"');
+    assert.ok(!sidebar.includes('outline-mode-tab'), 'the old [Outline][Details] tab bar is removed');
+    assert.ok(!sidebar.includes('data-rail-pane'), 'old rail pane buttons are gone');
+    assert.ok(sidebar.includes('id="filesPane"'), 'Files mode container lives in the same rail');
+    assert.ok(markup.includes('data-rail-menu'), 'header button carries the right-click menu marker');
+  });
+
   test('底部栏是两列：主列（输入卡）与预留功能区', () => {
     const main = inside('<div class="composer-main">', '<div class="composer-aside">');
     assert.ok(main.includes('class="composer-inner"'), '.composer-main 要包住 .composer-inner');
@@ -9509,6 +9804,38 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     assert.strictEqual(labels(draftItems), 'Close', '草稿没有会话可新建/复制/改名');
   });
 
+  // [CUSTOM- 2026-12-22 组内右键新建 / Duplicate 自动并入源会话所在分组。
+  test('tab menu inside a group creates drafts and duplicates inside that group', () => {
+    const { NS, posted } = withEntry();
+    NS.bridge.postForSession = (message: Record<string, unknown>) => { posted.push(message); };
+    NS.tabs.applyPrefs({
+      tabGroups: {
+        groups: [{ id: 'g1', name: 'Core', color: 'blue' }],
+        assignments: { s1: 'g1' },
+        collapsed: [],
+      },
+    });
+    const placed: Array<[string, string, string | undefined]> = [];
+    NS.draft = { start: () => ({ draftId: 'd9', cwd: null }) };
+    NS.tabs.placeDraftAfter = (draftId: string, anchorId: string, groupId?: string) => {
+      placed.push([draftId, anchorId, groupId]);
+    };
+    const tab = new StubNode('button');
+    tab.className = 'tab';
+    tab.setAttribute('data-session-id', 's1');
+    tab.setAttribute('data-cwd', '/work/alpha');
+    const items = NS.contextMenu.itemsFor(tab) as Array<{
+      label: string; run: (event?: unknown) => void;
+    }>;
+    items.find(i => i.label === 'New Session to the Right')!.run();
+    items.find(i => i.label === 'New Session in This Folder')!.run();
+    assert.deepStrictEqual(placed, [['d9', 's1', 'g1'], ['d9', 's1', 'g1']]);
+    items.find(i => i.label === 'Duplicate')!.run();
+    assert.deepStrictEqual(posted, [
+      { type: 'duplicateSession', sessionId: 's1', groupId: 'g1' },
+    ]);
+  });
+
   // [CUSTOM- 2026-12-03 分组：页签右键的「Group」一级菜单 + 组图标的颜色二级菜单。
   test('tab menu creates/moves groups; the pill menu renames and recolors them', () => {
     const { NS, posted, pop } = withEntry();
@@ -9938,6 +10265,24 @@ suite('chat client logic: 引用栏的当前文件格（stub DOM, ）', () => {
     assert.ok(sent, 'draft send reached the host');
     assert.deepStrictEqual(sent.paths, ['/tmp/assets']);
     assert.deepStrictEqual(sent.pathMeta, [{ kind: 'folder' }]);
+  });
+
+  test('文件树 Add Reference 走同一引用通道：会话 attachPath / 草稿本地', () => {
+    const h = refBar();
+    h.sent.length = 0;
+    h.NS.composer.addReference('/work/src/main.ts', 'file');
+    assert.deepStrictEqual(h.sent, [{
+      type: 'attachPath', sessionId: 's1', paths: ['/work/src/main.ts'],
+      meta: [{ name: 'main.ts' }],
+    }]);
+
+    h.NS.composer.setDraft({ draftId: 'd1', cwd: '/tmp' });
+    h.sent.length = 0;
+    h.NS.composer.addReference('/tmp/docs', 'folder');
+    assert.strictEqual(h.sent.filter(m => m.type === 'attachPath').length, 0,
+      'draft keeps the reference locally');
+    const names = h.attachments.querySelectorAll('.attachment-name').map(n => String(n.textContent));
+    assert.ok(names.includes('docs'), 'folder reference shows up in the composer');
   });
 
   // [CUSTOM- 2026-11-17 用户报：新建 Session 的首条消息只留下文件引用，行区间丢了；
@@ -11823,6 +12168,35 @@ suite('chat client logic: provider sessions in the model picker (stub DOM)', () 
       providerId: 'other',
       modelId: 'o1',
       copyContext: true,
+    }]);
+  });
+
+  test('an agent with liveProviderSwitch switches providers in place without the new-session dialog', () => {
+    const h = pickerHarness();
+    h.NS.composer.setFocus(session('s1'), {
+      configOptions: [modelOption('m1')],
+      customModels: [{ modelId: 'm1', name: 'M1' }],
+      customModelsSupported: true,
+      providerId: 'deepseek',
+      providerName: 'Deepseek',
+      liveProviderSwitch: true,
+      modelProviders: [
+        { id: 'deepseek', name: 'Deepseek', apiType: 'anthropic', models: [{ modelId: 'm1', name: 'M1' }], compatible: true },
+        { id: 'other', name: 'Other', apiType: 'anthropic', models: [{ modelId: 'o1', name: 'O1' }], compatible: true },
+      ],
+    });
+
+    dispatchClick(h.pickers.querySelector('.picker-btn')!, h.docListeners);
+    const target = h.pickers.querySelectorAll('.picker-item')
+      .find(item => item.textContent.includes('O1'))!;
+    dispatchClick(target, h.docListeners);
+
+    assert.strictEqual(h.pop.root.hidden, true, 'no new-session confirmation is shown');
+    assert.deepStrictEqual(h.posted, [{
+      type: 'switchProviderModel',
+      sessionId: 's1',
+      providerId: 'other',
+      modelId: 'o1',
     }]);
   });
 

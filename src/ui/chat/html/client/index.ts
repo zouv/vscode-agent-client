@@ -22,6 +22,8 @@ import { transcriptViewClient } from './transcriptView';
 import { outlineClient } from './outline';
 // [CUSTOM- Details 栏（右栏第二模式）：状态与容器，卡片仍由 toolCallView 渲染。
 import { detailPaneClient } from './detailPane';
+// [CUSTOM- Files 栏（右栏第三模式）：当前目录的懒加载文件树。
+import { filesPaneClient } from './filesPane';
 // [CUSTOM- 连接状态卡（取代 sessionMenu 里的空态按钮）。加载期不碰 DOM，
 // 全部由 boot 的 init() 驱动——这也是它能在桩 DOM 测试里被单独加载的前提。
 import { stateCardClient } from './stateCard';
@@ -82,6 +84,7 @@ const MODULES: ReadonlyArray<string> = [
   outlineClient,
   // [CUSTOM- Runtime-only dependency on outline/toolCallView; init is called by boot.
   detailPaneClient,
+  filesPaneClient,
   stateCardClient,
   sessionMenuClient,
   // [CUSTOM- The draft page's directory drawer (same drawer shape

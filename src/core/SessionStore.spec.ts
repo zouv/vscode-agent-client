@@ -100,6 +100,22 @@ describe('SessionStore', () => {
   it('returns null when nothing is live', () => {
     expect(new SessionStore().mostRecentLiveId()).toBeNull();
   });
+
+  it('reassigns a session to another agent connection without losing focus', () => {
+    const store = new SessionStore();
+    const target = session('s1');
+    store.add(target);
+    store.focus('s1');
+
+    const moved = store.reassign('s1', 'Claude Code@GS', 'agent-for-GS');
+
+    expect(moved).toBe(target);
+    expect(target.agentName).toBe('Claude Code@GS');
+    expect(target.agentId).toBe('agent-for-GS');
+    expect(store.idsForAgent('Claude Code')).toEqual([]);
+    expect(store.idsForAgent('Claude Code@GS')).toEqual(['s1']);
+    expect(store.focusedId).toBe('s1');
+  });
 });
 
 describe('PendingSessionState', () => {

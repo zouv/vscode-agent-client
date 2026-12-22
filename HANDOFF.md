@@ -6,10 +6,10 @@
 
 ## 状态快照
 
-- **最近更新**：2026-12-17
-- **整体状态**：**v1.23.3 已发布**（2026-12-17；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.23.3`）。本版修复 Restore 后台加载与长会话快速滚轮卡顿；新增侧边栏默认布局、设置面板中英文切换、Agent default models / Model providers 顺序与说明；待真机验收。
+- **最近更新**：2026-12-22
+- **整体状态**：**v1.24.0 已发布**（2026-12-22；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.24.0`）。本版新增会话快捷键、草稿分组、Claude 会话内切换提供商、右侧边栏 Outline/Details/Files 三模式与界面尺寸设置，并修复恢复会话模型/配置丢失与提供商切换归属错误；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-17）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（495 / 52 文件）、`npm test` ✅（真实宿主 **913 passing**）、`sh check-docs.sh` ✅；真机验收待做。
+- **最后验证状态**（2026-12-22）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（504 / 52 文件）、`npm test` ✅（真实宿主 **933 passing**）、`sh check-docs.sh` ✅；真机验收待做。
 
 ## 当前任务（In Progress）
 

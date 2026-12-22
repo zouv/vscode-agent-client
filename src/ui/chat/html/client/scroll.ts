@@ -34,6 +34,9 @@ export const scrollClient = `
   // 把「写 → 回读夹紧值」的强制布局压到每帧一次。
   var pendingWheelY = 0;
   var wheelScrollQueued = false;
+  // Alt+J / Alt+K remember the card they landed on so short cards near the
+  // bottom can still be stepped through when scrollTop is clamped.
+  var navCardId = null;
 
   // [CUSTOM- Tail 的**根本保证**（见 init 里的说明）：记录节点高度一变就把视口压回底部。
   // 观察的是 #messages 的直系子节点，因为它们是高度变化的发生地。
@@ -444,6 +447,7 @@ export const scrollClient = `
         setActive(null);
         return;
       }
+      navCardId = null;
       var label = pressLabel(event);
       if (label === 'messages-bar' || label === 'inner-bar') { pendingUnfocus = null; return; }
       if (target === container) { pendingUnfocus = null; setActive(null); return; }
@@ -684,6 +688,7 @@ export const scrollClient = `
   /** 滚轮移动了面板本身：记用户意图，并放弃待落定的贴底 / 恢复位置（writeTop 的 scroll 事件会被判成程序写，不能靠 onScroll 清）。 */
   function notePanelUserScroll() {
     userScrollAt = Date.now();
+    navCardId = null;
     cancelTail('scroll');
     if (!container) { return; }
     if (pendingBottom) {
@@ -697,6 +702,7 @@ export const scrollClient = `
   }
 
   function onScroll(fromUser) {
+    if (fromUser) { navCardId = null; }
     // Drop pending restoration synchronously: tests (and real gestures) call
     // reassert() immediately after a user scroll and must not be pulled back.
     if (fromUser && restoreTarget !== null && container && Math.abs(container.scrollTop - expectedTop) > 2) {
@@ -1157,6 +1163,7 @@ export const scrollClient = `
   /** Unconditional jump — used when switching sessions or after a replay. */
   function toBottom() {
     if (!container) { return; }
+    navCardId = null;
     cancelPendingWheel();
     pinned = true;
     hideJump();
@@ -1175,6 +1182,7 @@ export const scrollClient = `
    */
   function jumpToLatest() {
     if (!container) { return; }
+    navCardId = null;
     cancelPendingWheel();
     bottomFrameEpoch++;
     pinned = true;
@@ -1192,6 +1200,7 @@ export const scrollClient = `
    */
   function jumpToTop() {
     if (!container) { return; }
+    navCardId = null;
     cancelPendingWheel();
     bottomFrameEpoch++;
     cancelTail('scroll');
@@ -1221,8 +1230,9 @@ export const scrollClient = `
    * the bar and the click would look like it did nothing — the caller passes the bar's own
    * inset. Default 0 keeps every existing caller exact.
    */
-  function jumpTo(node, clearance) {
+  function jumpTo(node, clearance, keepCardNav) {
     if (!container || !node) { return; }
+    if (!keepCardNav) { navCardId = null; }
     cancelPendingWheel();
     var top = node.offsetTop - container.offsetTop - (clearance || 0);
     if (top < 0) { top = 0; }
@@ -1236,6 +1246,88 @@ export const scrollClient = `
     writeTop(top);
     recompute();
     logScrollState('jumpTo', true);
+  }
+
+  /** One transcript line in pixels (J / K). */
+  function lineHeightPx() {
+    if (!window.getComputedStyle || !container) { return 20; }
+    var style = window.getComputedStyle(container);
+    var lineHeight = style ? parseFloat(style.lineHeight) : NaN;
+    if (lineHeight > 0 && isFinite(lineHeight)) { return lineHeight; }
+    var fontSize = style ? parseFloat(style.fontSize) : NaN;
+    if (fontSize > 0 && isFinite(fontSize)) { return fontSize * 1.45; }
+    return 20;
+  }
+
+  /**
+   * Scroll the transcript by one line (J / K while the message panel is focused).
+   * It is user scrolling: cancel Tail and pending restore/bottom intents, same as jumpTo.
+   */
+  function scrollByLines(direction) {
+    if (!container) { return; }
+    navCardId = null;
+    cancelPendingWheel();
+    var step = Number(direction) < 0 ? -lineHeightPx() : lineHeightPx();
+    var max = Math.max(0, container.scrollHeight - container.clientHeight);
+    var next = container.scrollTop + step;
+    if (next < 0) { next = 0; }
+    if (next > max) { next = max; }
+    if (Math.abs(next - container.scrollTop) <= 0.5) { return; }
+    bottomFrameEpoch++;
+    cancelTail('scroll');
+    restoreTarget = null;
+    pendingBottom = false;
+    restoreAnchor = null;
+    restoreEpoch++;
+    anchorPending = false;
+    writeTop(next);
+    recompute();
+    logScrollState(direction < 0 ? 'lineUp' : 'lineDown', true);
+  }
+
+  /** Top-level user/assistant message cards in transcript order (outline Messages). */
+  function messageCardNodes() {
+    var out = [];
+    if (!container || !container.children) { return out; }
+    for (var i = 0; i < container.children.length; i++) {
+      var node = container.children[i];
+      if (!node || node.hidden === true || !node.getAttribute) { continue; }
+      if (!node.getAttribute('data-entry-id')) { continue; }
+      var kind = node.getAttribute('data-kind');
+      if (kind !== 'user' && kind !== 'assistant') { continue; }
+      out.push(node);
+    }
+    return out;
+  }
+
+  /**
+   * Alt+J / Alt+K: jump to the next / previous user/assistant message card from
+   * the message card at the viewport top (same set as outline Messages).
+   */
+  function jumpToAdjacentCard(direction) {
+    if (!container) { return; }
+    var cards = messageCardNodes();
+    if (!cards.length) { navCardId = null; return; }
+    var step = Number(direction) < 0 ? -1 : 1;
+    var current = -1;
+    if (navCardId) {
+      for (var n = 0; n < cards.length; n++) {
+        if (cards[n].getAttribute('data-entry-id') === navCardId) { current = n; break; }
+      }
+    }
+    if (current < 0) {
+      var base = typeof container.offsetTop === 'number' ? container.offsetTop : 0;
+      var y = container.scrollTop + base + 8;
+      for (var i = 0; i < cards.length; i++) {
+        var top = cards[i].offsetTop;
+        if (typeof top !== 'number' || !isFinite(top)) { continue; }
+        if (top <= y) { current = i; } else { break; }
+      }
+    }
+    var target = current + step;
+    if (target < 0 || target >= cards.length) { return; }
+    navCardId = cards[target].getAttribute('data-entry-id');
+    jumpTo(cards[target], 0, true);
   }
 
   /** True while the view sticks to the bottom (diagnostics/tests). */
@@ -1263,6 +1355,7 @@ export const scrollClient = `
    */
   function jumpToOffset(top) {
     if (!container) { return; }
+    navCardId = null;
     cancelPendingWheel();
     var target = Number(top);
     if (!isFinite(target)) { return; }
@@ -1347,6 +1440,7 @@ export const scrollClient = `
   }
 
   function restore(sessionId) {
+    navCardId = null;
     cancelPendingWheel();
     restoreEpoch++;
     restoreAnchor = null;
@@ -1454,6 +1548,9 @@ export const scrollClient = `
     jumpToLatest: jumpToLatest,
     jumpToTop: jumpToTop,
     jumpTo: jumpTo,
+    // [CUSTOM- Alt+J / Alt+K: next/previous user/assistant message; J / K: one-line scroll.
+    jumpToAdjacentCard: jumpToAdjacentCard,
+    scrollByLines: scrollByLines,
     // [CUSTOM- 记录区搜索的命中位置是一个 Range，没有节点可交给 jumpTo。
     jumpToOffset: jumpToOffset,
     isPinned: isPinned,

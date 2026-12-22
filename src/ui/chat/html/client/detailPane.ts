@@ -1,10 +1,11 @@
-// [CUSTOM- Details 栏：把**当前检视的一张工具卡**完整渲染到右侧常驻栏。
+// [CUSTOM- Details 栏：右侧边栏里的卡片检视区。
 //
-// 为什么是"再渲染一份"而不是搬 DOM：toolCallView.update(node, tool, entryId) 是在
-// 记录节点内部找 .tool-body 的，而引导条 / Tail / 滚动锚点都依赖记录节点留在 #messages。
-// 复制一份只在这张卡被检视时运行，代价极小，且两边都不受影响。
+// 支持两种卡片来源：
+// · Open in details 临时激活的卡片（高亮框，默认显示在最上）；
+// · 用户 Pin 的卡片（按 Pin 时间倒序排列，跨焦点/重载按会话保留）。
+// Pin 卡片与临时卡片用同一套副本渲染器；所有记录类型都通过 transcriptView.renderCopy 渲染。
 //
-// 本模块只做状态与容器；卡片本身仍由 toolCallView 用同一个视图模型渲染。
+// 本模块只做列表/固定/高亮状态与容器；卡片本身由 transcriptView.renderCopy 构建。
 // markdown 往返用 'detail:' slot 前缀（与内联副本分开），同一段文本只问一次、两边都收。
 //
 // 注意：本文件是嵌在模板字符串里的客户端代码，**每个反斜杠都要写成 `\\`**，禁用反引号。
@@ -17,11 +18,14 @@ export const detailPaneClient = `
   var root = null;        // #detailPane
   var bodyEl = null;      // .detail-pane-body（独立滚动）
   var kindEl = null;      // .detail-pane-kind
-  var cardNode = null;    // 当前详情副本（toolCallView.render 的产物）
   var currentSessionId = null;
-  var currentEntryId = null;
-  // 按会话记"检视过哪一条"（客户端本地，随 vscode.setState 存活）。
-  var bySession = {};
+  var currentActiveId = null;
+  // 按会话记"Open in details 临时激活/最后检视过哪一条"（客户端本地，随 vscode.setState 存活）。
+  var activeBySession = {};
+  // 按会话记已 Pin 的 entryId（数组顺序 = Pin 时间倒序，新 Pin 的在最前）。
+  var pinnedBySession = {};
+  var cards = {};
+  var renderedOrder = [];
 
   /** IME 合成中（含死键 / AltGraph）的 Escape 属于输入法，不是详情栏的快捷键。 */
   function composing(event) {
@@ -36,8 +40,11 @@ export const detailPaneClient = `
   function persist() {
     if (NS.boot && NS.boot.persistUi) {
       NS.boot.persistUi({
-        detailPaneBySession: bySession,
+        detailPaneBySession: activeBySession,
+        detailPanePinnedBySession: pinnedBySession,
         detailPaneWidth: lastWidth(),
+        filesPaneWidth: NS.outline && NS.outline.getFilesWidth
+          ? NS.outline.getFilesWidth() : 0,
         outlineWidthLocal: NS.outline && NS.outline.getOutlineWidth
           ? NS.outline.getOutlineWidth() : 0
       });
@@ -57,180 +64,294 @@ export const detailPaneClient = `
     return NS.transcriptView.entry(id);
   }
 
-  /** Phase 1: only TOOL records have a detail view. */
-  function isToolEntry(entry) {
-    return !!entry && entry.kind === 'tool' && !!entry.toolView;
+  function paneIsDetails() {
+    return !!(NS.outline && NS.outline.pane && NS.outline.pane() === 'details');
   }
 
-  function isRunning(tool) {
-    return !!tool && (tool.status === 'pending' || tool.status === 'in_progress');
+  function rememberActive(entryId) {
+    if (!currentSessionId) { return; }
+    if (entryId) { activeBySession[currentSessionId] = entryId; }
+    else if (hasOwn(activeBySession, currentSessionId)) { delete activeBySession[currentSessionId]; }
+    persist();
+  }
+
+  function pinnedFor(sessionId) {
+    if (!sessionId || !hasOwn(pinnedBySession, sessionId)) { return []; }
+    return Array.isArray(pinnedBySession[sessionId]) ? pinnedBySession[sessionId] : [];
+  }
+
+  function savePinned(list) {
+    if (!currentSessionId) { return; }
+    if (list.length > 0) { pinnedBySession[currentSessionId] = list; }
+    else if (hasOwn(pinnedBySession, currentSessionId)) { delete pinnedBySession[currentSessionId]; }
+    persist();
+  }
+
+  function validPinned() {
+    var raw = pinnedFor(currentSessionId);
+    var out = [];
+    var changed = false;
+    for (var i = 0; i < raw.length; i++) {
+      var id = raw[i];
+      if (!id || out.indexOf(id) >= 0) { changed = true; continue; }
+      if (!entryOf(id)) { changed = true; continue; }
+      out.push(id);
+    }
+    if (changed && currentSessionId) { savePinned(out); }
+    return out;
+  }
+
+  function validActive() {
+    if (!currentActiveId) { return null; }
+    if (entryOf(currentActiveId)) { return currentActiveId; }
+    currentActiveId = null;
+    rememberActive(null);
+    return null;
+  }
+
+  function displayState() {
+    var pinned = validPinned();
+    var active = validActive();
+    var ids = [];
+    if (active && pinned.indexOf(active) < 0) { ids.push(active); }
+    for (var i = 0; i < pinned.length; i++) { ids.push(pinned[i]); }
+    return { ids: ids, active: active, pinned: pinned };
+  }
+
+  function typeLabelOf(entryId) {
+    if (NS.transcriptView && NS.transcriptView.cardInfo) {
+      var info = NS.transcriptView.cardInfo(entryId);
+      if (info && info.typeLabel) { return String(info.typeLabel); }
+    }
+    var entry = entryOf(entryId);
+    return entry ? String(entry.kind || '') : '';
   }
 
   function showEmpty() {
     if (!bodyEl) { return; }
     NS.dom.clear(bodyEl);
-    cardNode = null;
-    bodyEl.appendChild(NS.dom.el('div', 'detail-empty', "Open a card's details\\u2026"));
+    cards = {};
+    renderedOrder = [];
+    bodyEl.appendChild(NS.dom.el('div', 'detail-empty', 'Open a card\\u2019s details\\u2026'));
     if (kindEl) { kindEl.textContent = ''; kindEl.hidden = true; }
   }
 
-  function renderKind(tool) {
+  function updateKind(activeId) {
     if (!kindEl) { return; }
-    var label = tool ? (tool.toolName || tool.kind || '') : '';
+    var label = activeId ? typeLabelOf(activeId) : '';
     kindEl.textContent = label;
     kindEl.hidden = !label;
   }
 
-  /** Independent scroll: pin to the bottom only while the call runs and the reader stays there. */
-  function atBottom() {
-    if (!bodyEl) { return true; }
-    return bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 24;
+  function renderCopy(entryId) {
+    if (!NS.transcriptView || !NS.transcriptView.renderCopy) { return null; }
+    return NS.transcriptView.renderCopy(entryId, { slotPrefix: SLOT_PREFIX });
   }
 
-  function followBottom() {
-    if (bodyEl) { bodyEl.scrollTop = bodyEl.scrollHeight; }
-  }
-
-  function renderCard(entry) {
-    if (!bodyEl || !entry) { return; }
-    NS.dom.clear(bodyEl);
-    cardNode = NS.toolCallView.render(entry.toolView, entry.id, { slotPrefix: SLOT_PREFIX });
-    // [CUSTOM- The detail copy is the "show me everything" surface: open its body
-    // on first paint. This is the COPY's own expansion state; the inline card stays
-    // collapsed exactly as before.
-    var body = cardNode.querySelector('.tool-body');
-    if (body) { body.hidden = false; }
-    var head = cardNode.querySelector('.tool-head');
-    if (head) {
-      head.setAttribute('aria-expanded', 'true');
-      var caret = head.querySelector('.tool-caret');
-      if (caret) { caret.textContent = '\\u25be'; }
-    }
-    // The rail copy cannot usefully open a details pane — it is one.
-    var buttons = cardNode.querySelectorAll('.tool-open-detail');
-    for (var i = 0; i < buttons.length; i++) {
-      if (buttons[i].parentNode) { buttons[i].parentNode.removeChild(buttons[i]); }
-    }
-    bodyEl.appendChild(cardNode);
-    renderKind(entry.toolView);
-    // [CUSTOM- Follow output only while the call is still running; a finished
-    // card opens at its beginning, not at its tail.
-    if (isRunning(entry.toolView)) { followBottom(); } else { bodyEl.scrollTop = 0; }
-  }
-
-  function paneIsDetails() {
-    return !!(NS.outline && NS.outline.pane && NS.outline.pane() === 'details');
-  }
-
-  function remember(sessionId, entryId) {
-    if (!sessionId) { return; }
-    if (entryId) { bySession[sessionId] = entryId; }
-    else if (hasOwn(bySession, sessionId)) { delete bySession[sessionId]; }
-    persist();
-  }
-
-  /** Re-render/update from the transcript. Returns false when there is nothing to show. */
-  function sync() {
-    var entry = currentEntryId ? entryOf(currentEntryId) : null;
-    if (!isToolEntry(entry)) {
-      currentEntryId = null;
-      remember(currentSessionId, null);
-      showEmpty();
-      return false;
-    }
-    if (cardNode && cardNode.parentNode === bodyEl) {
-      var follow = isRunning(entry.toolView) && atBottom();
-      NS.toolCallView.update(cardNode, entry.toolView, currentEntryId, { slotPrefix: SLOT_PREFIX });
-      renderKind(entry.toolView);
-      if (follow) { followBottom(); }
-    } else {
-      renderCard(entry);
-    }
-    return true;
-  }
-
-  function restoreForSession() {
-    var remembered = currentSessionId ? bySession[currentSessionId] : '';
-    var entry = entryOf(remembered);
-    if (isToolEntry(entry)) {
-      currentEntryId = remembered;
-      if (NS.outline && NS.outline.openRail) { NS.outline.openRail(); }
-      return sync();
-    }
-    if (remembered && currentSessionId) { delete bySession[currentSessionId]; persist(); }
-    currentEntryId = null;
-    showEmpty();
-    return false;
-  }
-
-  /** Open one tool record in the rail's Details pane. */
-  function open(entryId) {
+  function buildCard(entryId, activeId, pinnedSet) {
     var entry = entryOf(entryId);
-    if (!isToolEntry(entry)) { return; }
-    currentEntryId = entryId;
-    if (NS.outline && NS.outline.openRail) { NS.outline.openRail(); }
-    remember(currentSessionId, entryId);
+    if (!entry) { return null; }
+    var pinned = pinnedSet.indexOf(entryId) >= 0;
+    var card = NS.dom.el('div', 'detail-card' + (pinned ? ' pinned' : '') + (activeId === entryId ? ' current' : ''));
+    card.setAttribute('data-detail-entry', entryId);
+    var head = NS.dom.el('div', 'detail-card-head');
+    var kind = NS.dom.el('span', 'detail-card-kind', typeLabelOf(entryId));
+    head.appendChild(kind);
+    var pinBtn = NS.dom.el('button', 'detail-pin-btn' + (pinned ? ' pinned' : ''));
+    pinBtn.type = 'button';
+    pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    pinBtn.title = pinned ? 'Unpin this card' : 'Pin this card';
+    pinBtn.setAttribute('data-detail-pin', entryId);
+    var pinIcon = NS.icons && NS.icons.icon
+      ? NS.icons.icon(pinned ? 'pinFilled' : 'pin', 'detail-pin-icon') : null;
+    if (pinIcon) { pinBtn.appendChild(pinIcon); }
+    var pinLabel = NS.dom.el('span', 'detail-pin-label', pinned ? 'Unpin' : 'Pin');
+    pinBtn.appendChild(pinLabel);
+    pinBtn.addEventListener('click', function (event) {
+      if (event && event.preventDefault) { event.preventDefault(); }
+      if (event && event.stopPropagation) { event.stopPropagation(); }
+      togglePin(entryId);
+    });
+    head.appendChild(pinBtn);
+    card.appendChild(head);
+    var body = NS.dom.el('div', 'detail-card-body');
+    var copyNode = renderCopy(entryId);
+    if (copyNode) { body.appendChild(copyNode); }
+    card.appendChild(body);
+    cards[entryId] = {
+      card: card,
+      body: body,
+      copy: copyNode,
+      kind: kind,
+      pinBtn: pinBtn,
+      pinLabel: pinLabel,
+      pinIcon: pinIcon
+    };
+    return card;
+  }
+
+  function updateCardMeta(entryId, activeId, pinnedSet) {
+    var rec = cards[entryId];
+    if (!rec || !rec.card) { return; }
+    var pinned = pinnedSet.indexOf(entryId) >= 0;
+    rec.card.classList.toggle('pinned', pinned);
+    rec.card.classList.toggle('current', activeId === entryId);
+    if (rec.kind) { rec.kind.textContent = typeLabelOf(entryId); }
+    if (rec.pinBtn) {
+      rec.pinBtn.classList.toggle('pinned', pinned);
+      rec.pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      rec.pinBtn.title = pinned ? 'Unpin this card' : 'Pin this card';
+      if (rec.pinIcon && rec.pinIcon.parentNode) { rec.pinIcon.parentNode.removeChild(rec.pinIcon); }
+      var icon = NS.icons && NS.icons.icon
+        ? NS.icons.icon(pinned ? 'pinFilled' : 'pin', 'detail-pin-icon') : null;
+      rec.pinIcon = icon;
+      if (icon) { rec.pinBtn.insertBefore(icon, rec.pinLabel || rec.pinBtn.firstChild); }
+      if (rec.pinLabel) { rec.pinLabel.textContent = pinned ? 'Unpin' : 'Pin'; }
+    }
+  }
+
+  function sync() {
+    if (!bodyEl) { return; }
+    if (!currentSessionId) {
+      showEmpty();
+      return;
+    }
+    var state = displayState();
+    var ids = state.ids;
+    var same = ids.length === renderedOrder.length;
+    for (var s = 0; same && s < ids.length; s++) {
+      if (ids[s] !== renderedOrder[s]) { same = false; }
+    }
+    if (same && renderedOrder.length > 0) {
+      for (var i = 0; i < ids.length; i++) { updateCardMeta(ids[i], state.active, state.pinned); }
+      updateKind(state.active);
+      return;
+    }
+    var scrollTop = bodyEl.scrollTop || 0;
+    NS.dom.clear(bodyEl);
+    cards = {};
+    renderedOrder = [];
+    if (ids.length === 0) {
+      showEmpty();
+      return;
+    }
+    for (var k = 0; k < ids.length; k++) {
+      var card = buildCard(ids[k], state.active, state.pinned);
+      if (card) {
+        bodyEl.appendChild(card);
+        renderedOrder.push(ids[k]);
+      }
+    }
+    bodyEl.scrollTop = scrollTop;
+    updateKind(state.active);
+  }
+
+  function syncFromMemory() {
+    if (!currentSessionId) {
+      currentActiveId = null;
+      if (bodyEl) { showEmpty(); }
+      return;
+    }
+    var remembered = activeBySession[currentSessionId];
+    if (remembered && entryOf(remembered)) {
+      currentActiveId = remembered;
+    } else {
+      currentActiveId = null;
+      if (remembered) { rememberActive(null); }
+    }
     sync();
   }
 
+  function togglePin(entryId) {
+    if (!currentSessionId || !entryOf(entryId)) { return; }
+    var pinned = validPinned();
+    var at = pinned.indexOf(entryId);
+    if (at >= 0) {
+      pinned.splice(at, 1);
+      if (currentActiveId === entryId) {
+        currentActiveId = null;
+        rememberActive(null);
+      }
+      savePinned(pinned);
+      sync();
+      return;
+    }
+    pinned.unshift(entryId);
+    savePinned(pinned);
+    sync();
+  }
+
+  /** Open one record in the rail's Details pane. */
+  function open(entryId) {
+    if (!entryOf(entryId)) { return; }
+    var wasPinned = pinnedFor(currentSessionId).indexOf(entryId) >= 0;
+    currentActiveId = entryId;
+    rememberActive(entryId);
+    if (NS.outline && NS.outline.openRail) { NS.outline.openRail(); }
+    sync();
+    if (bodyEl && !wasPinned) { bodyEl.scrollTop = 0; }
+  }
+
   /**
-   * [CUSTOM- Focus changed (the single choke point, same shape as
-   * outline.setSession / times.setFocus). Details are remembered per session; a
-   * session whose entry no longer exists falls back to the calm empty state.
+   * Focus changed (the single choke point, same shape as outline.setSession / times.setFocus).
+   * Details are remembered per session; a session whose entries no longer exist falls back
+   * to the calm empty state.
    */
   function setFocus(sessionId) {
-    if (sessionId === currentSessionId) {
-      // [CUSTOM- Same session: only re-sync a rail that is actually open. A focus
-      // event must not undo the user's ✕ (closing keeps the mode; it does not
-      // reopen by itself). Reopening goes through outline.show → onPaneChanged.
+    var nextId = sessionId || null;
+    if (nextId === currentSessionId) {
       if (paneIsDetails() && NS.outline && NS.outline.isOpen && NS.outline.isOpen()) {
-        restoreForSession();
+        syncFromMemory();
       }
       return;
     }
-    currentSessionId = sessionId || null;
-    currentEntryId = null;
+    currentSessionId = nextId;
+    currentActiveId = null;
     if (paneIsDetails()) {
-      restoreForSession();
-    } else {
+      syncFromMemory();
+    } else if (bodyEl) {
       showEmpty();
     }
   }
 
-  /** Transcript reset / hydrate: the detail copy points at nodes that no longer exist. */
+  /** Transcript reset / hydrate: detail copies point at nodes that no longer exist. */
   function onTranscriptReset() {
-    currentEntryId = null;
-    showEmpty();
+    currentActiveId = null;
+    if (bodyEl) { showEmpty(); }
   }
 
-  /** A toolUpdate landed; keep the detail copy in step (same view model, same renderer). */
+  /** A record changed; keep matching detail copies in step. */
   function onEntryUpdated(entryId) {
-    if (!currentEntryId || entryId !== currentEntryId) { return; }
-    var entry = entryOf(entryId);
-    if (!isToolEntry(entry)) {
-      currentEntryId = null;
-      remember(currentSessionId, null);
-      showEmpty();
+    if (!entryId) { return; }
+    if (!entryOf(entryId)) {
+      var pinned = validPinned();
+      var at = pinned.indexOf(entryId);
+      if (at >= 0) { pinned.splice(at, 1); savePinned(pinned); }
+      if (currentActiveId === entryId) { currentActiveId = null; rememberActive(null); }
+      sync();
       return;
     }
-    if (cardNode && cardNode.parentNode === bodyEl) {
-      var follow = isRunning(entry.toolView) && atBottom();
-      NS.toolCallView.update(cardNode, entry.toolView, entryId, { slotPrefix: SLOT_PREFIX });
-      renderKind(entry.toolView);
-      if (follow) { followBottom(); }
-    } else {
-      renderCard(entry);
+    var rec = cards[entryId];
+    if (!rec) { return; }
+    var entry = entryOf(entryId);
+    if (entry.kind === 'tool' && entry.toolView && rec.copy && rec.copy.querySelector('.tool-head')) {
+      NS.toolCallView.update(rec.copy, entry.toolView, entryId, { slotPrefix: SLOT_PREFIX });
+      return;
     }
+    var scrollTop = bodyEl ? bodyEl.scrollTop : 0;
+    var next = renderCopy(entryId);
+    if (next) {
+      if (rec.copy && rec.copy.parentNode === rec.body) { rec.body.replaceChild(next, rec.copy); }
+      else { rec.body.appendChild(next); }
+      rec.copy = next;
+    }
+    if (bodyEl) { bodyEl.scrollTop = scrollTop; }
   }
 
   /** Details pane became visible / hidden (the rail owns the mode + width). */
   function onPaneChanged(pane) {
     if (pane !== 'details') { return; }
-    if (!currentEntryId && currentSessionId) {
-      var remembered = bySession[currentSessionId];
-      if (isToolEntry(entryOf(remembered))) { currentEntryId = remembered; }
-    }
-    if (!sync()) { showEmpty(); }
+    syncFromMemory();
   }
 
   /** Drag handle committed while Details owned the width. */
@@ -276,6 +397,17 @@ export const detailPaneClient = `
     return true;
   }
 
+  /** Settings: per-card max height (px; 0 clears the limit). */
+  function applyUiPrefs(prefs) {
+    if (!prefs) { return; }
+    if (!document.body || !document.body.style || !document.body.style.setProperty) { return; }
+    var height = Number(prefs.detailCardMaxHeight);
+    if (isFinite(height)) {
+      document.body.style.setProperty('--vac-detail-card-max-h',
+        height > 0 ? height + 'px' : 'none');
+    }
+  }
+
   function readPrefs() {
     var ui = (NS.boot && NS.boot.recallUi) ? NS.boot.recallUi() : {};
     if (!ui) { return; }
@@ -283,13 +415,31 @@ export const detailPaneClient = `
       for (var key in ui.detailPaneBySession) {
         if (!hasOwn(ui.detailPaneBySession, key)) { continue; }
         var value = ui.detailPaneBySession[key];
-        if (typeof value === 'string' && value) { bySession[key] = value; }
+        if (typeof value === 'string' && value) { activeBySession[key] = value; }
       }
     }
-    if (typeof ui.detailPaneWidth === 'number' && NS.outline && NS.outline.setDetailWidth) {
+    if (ui.detailPanePinnedBySession && typeof ui.detailPanePinnedBySession === 'object') {
+      for (var pkey in ui.detailPanePinnedBySession) {
+        if (!hasOwn(ui.detailPanePinnedBySession, pkey)) { continue; }
+        var list = ui.detailPanePinnedBySession[pkey];
+        if (!Array.isArray(list)) { continue; }
+        var clean = [];
+        for (var i = 0; i < list.length; i++) {
+          if (typeof list[i] === 'string' && list[i] && clean.indexOf(list[i]) < 0) { clean.push(list[i]); }
+        }
+        if (clean.length > 0) { pinnedBySession[pkey] = clean; }
+      }
+    }
+    if (typeof ui.detailPaneWidth === 'number' && ui.detailPaneWidth > 0
+      && NS.outline && NS.outline.setDetailWidth) {
       NS.outline.setDetailWidth(ui.detailPaneWidth);
     }
-    if (typeof ui.outlineWidthLocal === 'number' && NS.outline && NS.outline.setOutlineWidth) {
+    if (typeof ui.filesPaneWidth === 'number' && ui.filesPaneWidth > 0
+      && NS.outline && NS.outline.setFilesWidth) {
+      NS.outline.setFilesWidth(ui.filesPaneWidth);
+    }
+    if (typeof ui.outlineWidthLocal === 'number' && ui.outlineWidthLocal > 0
+      && NS.outline && NS.outline.setOutlineWidth) {
       NS.outline.setOutlineWidth(ui.outlineWidthLocal);
     }
   }
@@ -310,7 +460,8 @@ export const detailPaneClient = `
     onTranscriptReset: onTranscriptReset,
     onPaneChanged: onPaneChanged,
     onWidthCommitted: onWidthCommitted,
-    handleEscape: handleEscape
+    handleEscape: handleEscape,
+    applyUiPrefs: applyUiPrefs
   };
 })(window.__vac = window.__vac || {});
 `;

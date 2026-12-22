@@ -1,11 +1,15 @@
 // SessionManager 的协议细节：不起真实 agent，用替身连接核对发出去的请求形状。
 import * as assert from 'assert';
 import type { ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type * as vscode from 'vscode';
 
 import { AgentManager, type AgentInstance } from '../core/AgentManager';
 import { setAuthSecrets, takesApiKey } from '../core/auth';
 import { ConnectionManager, type ConnectionInfo } from '../core/ConnectionManager';
+import { SessionHistoryStore } from '../core/SessionHistoryStore';
 import { SessionManager } from '../core/SessionManager';
 import type { AgentCapabilitySummary } from '../core/types';
 import { SessionUpdateHandler } from '../handlers/SessionUpdateHandler';
@@ -292,5 +296,217 @@ suite('session manager: protocol details', () => {
     assert.strictEqual(prompts, 2);
     assert.strictEqual(dispatched, 1, 'one dispatch per prompt, not one per auth retry');
     assert.strictEqual(dispatchedAtPrompt, 1, 'the callback runs before the RPC that actually succeeds');
+  });
+});
+
+// [CUSTOM- 2026-12-22] 会话恢复模型 / 同会话切换提供商。
+suite('session manager: provider switch and config restoration', () => {
+  class MemoryMemento {
+    private readonly values = new Map<string, unknown>();
+    get<T>(key: string, fallback?: T): T | undefined {
+      return (this.values.has(key) ? this.values.get(key) : fallback) as T | undefined;
+    }
+    update(key: string, value: unknown): Promise<void> {
+      if (value === undefined) { this.values.delete(key); } else { this.values.set(key, value); }
+      return Promise.resolve();
+    }
+    keys(): readonly string[] { return [...this.values.keys()]; }
+  }
+
+  class SwitchAgents extends AgentManager {
+    override spawnAgent(name: string): AgentInstance {
+      return { id: `agent-${name}`, name, process: {} as ChildProcess, config: { command: 'unused' } };
+    }
+    override getRunningAgents(): AgentInstance[] { return []; }
+    override killAgent(): boolean { return true; }
+  }
+
+  class SwitchConnections extends ConnectionManager {
+    private readonly live = new Map<string, ConnectionInfo>();
+    constructor(
+      private readonly make: (agentId: string) => ConnectionInfo,
+      updates: SessionUpdateHandler = new SessionUpdateHandler(),
+    ) {
+      super(updates);
+    }
+    override async connect(agentId: string): Promise<ConnectionInfo> {
+      const conn = this.make(agentId);
+      this.live.set(agentId, conn);
+      return conn;
+    }
+    override getConnection(agentId: string): ConnectionInfo | undefined { return this.live.get(agentId); }
+    override removeConnection(agentId: string): void {
+      this.live.delete(agentId);
+      super.removeConnection(agentId);
+    }
+    override dispose(): void {
+      this.live.clear();
+      super.dispose();
+    }
+  }
+
+  const modelOption = (currentValue: string, values: string[]) => ({
+    id: 'model', name: 'Model', category: 'model', type: 'select', currentValue,
+    options: values.map(value => ({ value, name: value })),
+  });
+  const modeOption = (currentValue: string) => ({
+    id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue,
+    options: [{ value: 'ask', name: 'Ask' }, { value: 'plan', name: 'Plan' }],
+  });
+
+  function configurableConnection(
+    agentId: string,
+    calls: Call[],
+    defaults: { options: unknown[]; loadOptions?: unknown[] },
+  ): ConnectionInfo {
+    let current = defaults.options.map(option => ({ ...(option as Record<string, unknown>) }));
+    const clone = () => current.map(option => ({ ...option }));
+    const apply = (params: { configId: string; value: unknown; type?: string }) => {
+      current = current.map(option => option.id === params.configId
+        ? { ...option, currentValue: params.type === 'boolean' ? params.value === true : params.value }
+        : option);
+    };
+    const connection = {
+      resumeSession: async (params: unknown) => {
+        calls.push({ method: 'resumeSession', params });
+        current = defaults.options.map(option => ({ ...(option as Record<string, unknown>) }));
+        return { configOptions: clone() };
+      },
+      loadSession: async (params: unknown) => {
+        calls.push({ method: 'loadSession', params });
+        const options = defaults.loadOptions ?? defaults.options;
+        current = options.map(option => ({ ...(option as Record<string, unknown>) }));
+        return { configOptions: clone() };
+      },
+      setSessionConfigOption: async (params: { configId: string; value: unknown; type?: string }) => {
+        calls.push({ method: 'setSessionConfigOption', params });
+        apply(params);
+        return { configOptions: clone() };
+      },
+      closeSession: async (params: unknown) => {
+        calls.push({ method: 'closeSession', params });
+        return {};
+      },
+    };
+    return {
+      agentId,
+      connection,
+      client: {},
+      initResponse: {
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } },
+      },
+      terminals: { killAll() { /* none */ }, dispose() { /* none */ } },
+      supportsSteering: false,
+    } as unknown as ConnectionInfo;
+  }
+
+  test('switching providers re-resumes the same session on the target connection and keeps mode/model', async () => {
+    const previousHome = process.env.VAC_HOME;
+    const home = mkdtempSync(join(tmpdir(), 'vac-provider-switch-'));
+    writeFileSync(join(home, 'config.json'), JSON.stringify({
+      version: 1,
+      values: {
+        'vac.modelProviders': [{
+          id: 'GS', name: 'GS', apiType: 'anthropic',
+          baseUrl: 'https://gs.example', anthropicBaseUrl: 'https://gs.example',
+          models: [{ modelId: 'gs-model', name: 'GS Model' }],
+        }],
+      },
+    }));
+    process.env.VAC_HOME = home;
+    try {
+      const calls: Call[] = [];
+      const baseId = 'agent-Claude Code';
+      const targetId = 'agent-Claude Code@GS';
+      const baseConn = configurableConnection(baseId, calls, {
+        options: [modelOption('sonnet', ['sonnet']), modeOption('plan')],
+      });
+      const targetConn = configurableConnection(targetId, calls, {
+        options: [modelOption('sonnet', ['sonnet', 'gs-model']), modeOption('ask')],
+      });
+      const agents = new SwitchAgents();
+      const updates = new SessionUpdateHandler();
+      const connections = new SwitchConnections(agentId =>
+        agentId === targetId ? targetConn : baseConn, updates);
+      const manager = new SessionManager(agents, connections, updates);
+      const history = new SessionHistoryStore(new MemoryMemento() as unknown as vscode.Memento);
+      manager.setHistoryStore(history);
+      const base = await manager.ensureConnected('Claude Code');
+      const session = {
+        sessionId: 's1', agentId: base.agentId, agentName: 'Claude Code', agentDisplayName: 'Claude Code',
+        cwd: process.cwd(), createdAt: new Date().toISOString(), initResponse: base.initResponse,
+        modes: null, models: null,
+        configOptions: [modelOption('sonnet', ['sonnet']), modeOption('plan')],
+        availableCommands: [], title: 'Same conversation',
+      };
+      manager.seedSession(session as unknown as Parameters<SessionManager['seedSession']>[0]);
+      manager.focusSession('s1');
+      history.upsertNew('Claude Code', session.cwd, 's1');
+      history.setConfigValues('Claude Code', 's1', { model: 'sonnet', mode: 'plan' });
+
+      const switched = await manager.switchProvider('s1', 'GS', 'gs-model');
+      await new Promise(resolve => setTimeout(resolve, 10));
+
+      assert.strictEqual(switched, session);
+      assert.strictEqual(session.agentName, 'Claude Code@GS');
+      assert.strictEqual(session.agentId, targetId);
+      assert.strictEqual(session.title, 'Same conversation');
+      assert.strictEqual(updates.accepts('s1', baseId), false, 'old connection no longer owns the session id');
+      assert.strictEqual(updates.accepts('s1', targetId), true, 'target connection owns the session id');
+      assert.deepStrictEqual(manager.getSessionIdsForAgent('Claude Code'), []);
+      assert.deepStrictEqual(manager.getSessionIdsForAgent('Claude Code@GS'), ['s1']);
+      const resume = calls.find(call => call.method === 'resumeSession' && call.params);
+      assert.ok(resume, 'the same session is resumed on the target connection');
+      assert.strictEqual((resume.params as { sessionId: string }).sessionId, 's1');
+      const env = ((resume.params as { _meta?: { claudeCode?: { options?: { env?: Record<string, string> } } } })
+        ._meta?.claudeCode?.options?.env) ?? {};
+      assert.strictEqual(env.ANTHROPIC_BASE_URL, 'https://gs.example');
+      assert.ok(calls.some(call => call.method === 'closeSession' && call.params), 'the old connection releases the session');
+      const current = Object.fromEntries((session.configOptions ?? []).map(option => [
+        option.id, (option as { currentValue?: unknown }).currentValue,
+      ]));
+      assert.deepStrictEqual(current, { model: 'gs-model', mode: 'plan' });
+      assert.strictEqual(history.get('Claude Code', 's1'), undefined);
+      assert.ok(history.get('Claude Code@GS', 's1'));
+      assert.deepStrictEqual(history.getConfigValues('Claude Code@GS', 's1'),
+        { model: 'gs-model', mode: 'plan' });
+    } finally {
+      if (previousHome === undefined) { delete process.env.VAC_HOME; }
+      else { process.env.VAC_HOME = previousHome; }
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('resumeSession and loadSession restore the saved model and mode', async () => {
+    for (const load of [false, true]) {
+      const calls: Call[] = [];
+      const agentId = 'agent-Claude Code';
+      const connection = configurableConnection(agentId, calls, {
+        options: [modelOption('sonnet', ['sonnet', 'deepseek/deepseek-v4.1-flash']), modeOption('ask')],
+      });
+      const manager = new SessionManager(new SwitchAgents(), new SwitchConnections(() => connection));
+      const history = new SessionHistoryStore(new MemoryMemento() as unknown as vscode.Memento);
+      manager.setHistoryStore(history);
+      history.upsertNew('Claude Code', process.cwd(), 's1');
+      history.setConfigValues('Claude Code', 's1', {
+        model: 'deepseek/deepseek-v4.1-flash',
+        mode: 'plan',
+      });
+
+      const restored = load
+        ? await manager.loadSession('Claude Code', 's1')
+        : await manager.resumeSession('Claude Code', 's1');
+
+      const current = Object.fromEntries((restored.configOptions ?? []).map(option => [
+        option.id, (option as { currentValue?: unknown }).currentValue,
+      ]));
+      assert.deepStrictEqual(current, {
+        model: 'deepseek/deepseek-v4.1-flash',
+        mode: 'plan',
+      }, load ? 'load restores saved config' : 'resume restores saved config');
+      assert.ok(calls.some(call => call.method === 'setSessionConfigOption'));
+      assert.deepStrictEqual(history.getConfigValues('Claude Code', 's1'), current);
+    }
   });
 });

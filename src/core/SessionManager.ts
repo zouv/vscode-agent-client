@@ -15,7 +15,7 @@ import type {
 import { profileFor } from '../agents/AgentProfile';
 import { providerSessionEnv } from '../agents/ProviderRouting';
 import {
-  agentCustomModels, baseAgentName, getAgentConfig, getAgentConfigs, getAgentKind, providerOfAgent,
+  agentCustomModels, agentForProvider, baseAgentName, getAgentConfig, getAgentConfigs, getAgentKind, providerOfAgent,
 } from '../config/AgentConfig';
 import { resolveApiKey } from '../config/ModelProviders';
 import type { ElicitationBridge } from '../handlers/ElicitationBridge';
@@ -361,10 +361,13 @@ export class SessionManager extends EventEmitter {
     }
     this.sessionUpdateHandler?.claim(session.sessionId, conn.agentId);
     // Migration is allowed only for the same retained object after a successful resume.
+    const previous = this.configValuesOf(session);
     session.agentId = conn.agentId;
     session.initResponse = conn.initResponse;
     this.applyStateFrom(session, response);
     this.pending.drainInto(session);
+    await this.restoreStoredConfigValues(session, previous);
+    this.rememberSessionConfig(session.sessionId);
     this.emit('session-info-changed', session.sessionId);
   }
 
@@ -409,6 +412,7 @@ export class SessionManager extends EventEmitter {
     }
 
     this.emit('session-created', session.sessionId, agentName, 'new' satisfies SessionOrigin);
+    this.rememberSessionConfig(session.sessionId);
     if (focus) { this.focusSession(session.sessionId); }
     log(`Created session ${session.sessionId} for agent ${agentName}`);
     return session;
@@ -787,6 +791,179 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Switch a live session to another provider (and optional model) without creating a
+   * new session. Only agents whose profile advertises `liveProviderSwitch` support it
+   * (Claude: re-resume the same session with the target routing `_meta`; Codex binds
+   * its provider at process start).
+   */
+  async switchProvider(
+    sessionId: string,
+    providerId: string | undefined,
+    modelId?: string,
+  ): Promise<SessionInfo> {
+    const session = this.store.get(sessionId);
+    if (!session) { throw new Error(`Session not found: ${sessionId}`); }
+    if (session.sideChat) { throw new Error('Side sessions cannot switch providers.'); }
+    if (!profileFor(getAgentKind(session.agentName)).liveProviderSwitch) {
+      throw new Error(`Agent "${session.agentName}" cannot switch providers in a live session.`);
+    }
+    if (this.inFlightTurns.has(sessionId)) {
+      throw new Error('Wait for the current turn to finish before switching providers.');
+    }
+    const base = baseAgentName(session.agentName);
+    const targetAgentName = providerId ? agentForProvider(base, providerId) : base;
+    if (!getAgentConfig(targetAgentName)) {
+      throw new Error(`Unknown provider or agent: ${providerId ?? targetAgentName}`);
+    }
+    if (targetAgentName === session.agentName) {
+      await this.applyModelChoice(session, modelId);
+      this.rememberSessionConfig(sessionId);
+      return session;
+    }
+
+    const previousValues = this.configValuesOf(session);
+    const oldAgentName = session.agentName;
+    const oldAgentId = session.agentId;
+    const oldConn = this.connectionManager.getConnection(oldAgentId);
+    const conn = await this.ensureConnected(targetAgentName, session.cwd);
+    const agentId = this.agentIdFor(conn, targetAgentName);
+    if (!this.connector.capabilities(targetAgentName)?.resume) {
+      throw new Error(`Agent "${targetAgentName}" does not support session/resume.`);
+    }
+    const request = () => this.connector.enqueue(agentId, () => conn.connection.resumeSession({
+      sessionId,
+      cwd: session.cwd,
+      mcpServers: [],
+      ...this.directoriesParam(targetAgentName, session.additionalDirectories),
+      ...this.metaFor(targetAgentName, { sessionId }),
+    }), { timeoutMs: SESSION_LOAD_TIMEOUT_MS, label: 'ACP session/resume (provider switch)' });
+    this.sessionUpdateHandler?.transfer(sessionId, oldAgentId, agentId);
+    let response: unknown;
+    try {
+      response = await this.withAuthRetry(targetAgentName, conn, request);
+    } catch (error) {
+      try {
+        this.sessionUpdateHandler?.transfer(sessionId, agentId, oldAgentId);
+      } catch { /* target connection already released the id */ }
+      throw error;
+    }
+    if (this.store.get(sessionId) !== session) {
+      throw new Error('Session was closed while switching providers.');
+    }
+
+    this.sessionUpdateHandler?.claim(sessionId, agentId);
+    this.store.reassign(sessionId, targetAgentName, agentId);
+    session.initResponse = conn.initResponse;
+    session.agentDisplayName = conn.initResponse.agentInfo?.title
+      || conn.initResponse.agentInfo?.name || targetAgentName;
+    this.applyStateFrom(session, response);
+    this.pending.drainInto(session);
+    this.historyStore?.reassignAgent(oldAgentName, targetAgentName, sessionId);
+    this.syncLiveSessions(oldAgentName);
+    this.syncLiveSessions(targetAgentName);
+    if (modelId) {
+      for (const option of session.configOptions ?? []) {
+        if ((option as { category?: unknown }).category === 'model') { delete previousValues[option.id]; }
+      }
+      await this.applyModelChoice(session, modelId);
+    }
+    await this.restoreStoredConfigValues(session, previousValues);
+    this.rememberSessionConfig(sessionId);
+    this.emit('config-options-changed', sessionId, session.configOptions);
+
+    const oldClose = oldConn?.connection?.closeSession;
+    if (oldConn && oldAgentId !== agentId && typeof oldClose === 'function') {
+      void this.connector.enqueue(oldAgentId, () => oldClose.call(oldConn.connection, { sessionId }),
+        { timeoutMs: SESSION_CLOSE_TIMEOUT_MS, label: 'ACP session/close (provider switch)' })
+        .catch((e: unknown) => log(
+          `SessionManager: closing old session on ${oldAgentName} failed (ignored): ${String(e)}`,
+        ));
+    }
+    this.emit('session-info-changed', sessionId);
+    log(`SessionManager: switched session ${sessionId} from ${oldAgentName} to ${targetAgentName}`
+      + (modelId ? ` model=${modelId}` : ''));
+    return session;
+  }
+
+  /** Record the session's effective config option values so a later load/resume can restore them. */
+  private configValuesOf(session: SessionInfo): Record<string, string | boolean> {
+    const values: Record<string, string | boolean> = {};
+    for (const option of session.configOptions ?? []) {
+      const value = (option as { currentValue?: unknown }).currentValue;
+      if (typeof value === 'string' || typeof value === 'boolean') { values[option.id] = value; }
+    }
+    return values;
+  }
+
+  private rememberSessionConfig(sessionId: string): void {
+    const session = this.store.get(sessionId);
+    if (!session || session.sideChat) { return; }
+    const values = this.configValuesOf(session);
+    if (Object.keys(values).length === 0) { return; }
+    this.historyStore?.setConfigValues(session.agentName, session.sessionId, values);
+  }
+
+  private async applyModelChoice(session: SessionInfo, modelId: string | undefined): Promise<void> {
+    if (!modelId) { return; }
+    const option = (session.configOptions ?? []).find(
+      o => (o as { category?: string }).category === 'model',
+    ) as { id?: string; currentValue?: unknown } | undefined;
+    if (!option || typeof option.id !== 'string') {
+      log(`SessionManager: no model config option for ${session.sessionId}; cannot switch to ${modelId}`);
+      return;
+    }
+    if (String(option.currentValue ?? '') === modelId) { return; }
+    const offered = optionOffersValue(option as SessionConfigOption, modelId);
+    const custom = agentCustomModels(session.agentName).some(model => model.modelId === modelId);
+    if (!offered && !custom) {
+      log(`SessionManager: model ${modelId} is not offered by ${session.sessionId} (${session.agentName}); skipped`);
+      return;
+    }
+    await this.setConfigOption(session.sessionId, option.id, modelId);
+  }
+
+  private async restoreStoredConfigValues(
+    session: SessionInfo,
+    values: Record<string, string | boolean>,
+  ): Promise<void> {
+    const entries = Object.entries(values);
+    if (entries.length === 0) { return; }
+    const rank = (id: string): number => {
+      const option = (session.configOptions ?? []).find(o => o.id === id) as { category?: unknown } | undefined;
+      const category = option?.category;
+      if (category === 'model') { return 0; }
+      if (category === 'mode') { return 1; }
+      if (category === 'thought_level') { return 2; }
+      return 3;
+    };
+    entries.sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
+    for (const [id, raw] of entries) {
+      if (this.store.get(session.sessionId) !== session) { return; }
+      const current = (session.configOptions ?? []).find(o => o.id === id) as
+        { id?: string; type?: string; currentValue?: unknown; category?: unknown; options?: unknown } | undefined;
+      if (!current) { continue; }
+      if (String(current.currentValue) === String(raw)) { continue; }
+      let value: string | boolean;
+      if (current.type === 'boolean') {
+        if (typeof raw !== 'boolean') { continue; }
+        value = raw;
+      } else {
+        if (typeof raw !== 'string' || !optionOffersValue(current as SessionConfigOption, raw)) {
+          const custom = current.category === 'model'
+            && agentCustomModels(session.agentName).some(model => model.modelId === raw);
+          if (!custom) { continue; }
+        }
+        value = raw;
+      }
+      try {
+        await this.setConfigOption(session.sessionId, id, value);
+      } catch (e) {
+        log(`SessionManager: restoring ${id} after resume failed: ${String(e)}`);
+      }
+    }
+  }
+
+  /**
    * The agent answers with the full option list (changing a model can cascade into other options).
    *
    * [CUSTOM- `source` 只用于诊断：用户报过"选了自定义模型、发完消息又变回内置模型"，
@@ -806,6 +983,7 @@ export class SessionManager extends EventEmitter {
     const response = await conn.connection.setSessionConfigOption(request);
     const options = (response as { configOptions?: SessionConfigOption[] } | null)?.configOptions ?? null;
     this.applyConfigOptions(sessionId, options, 'set-response');
+    this.rememberSessionConfig(sessionId);
     return options;
   }
 
@@ -824,6 +1002,7 @@ export class SessionManager extends EventEmitter {
       session.modes.currentModeId = String(current);
     }
     this.emit('config-options-changed', sessionId, session.configOptions);
+    if (source === 'notification') { this.rememberSessionConfig(sessionId); }
   }
 
   /** [CUSTOM- 模型值变化的一行诊断（见 setConfigOption 的注释）。 */
@@ -1028,6 +1207,7 @@ export class SessionManager extends EventEmitter {
     const cwd = this.sessionCwd(agentName, sessionId, requestedCwd);
     const agentId = this.agentIdFor(conn, agentName);
     const directories = this.directoriesParam(agentName, additionalDirectories);
+    const storedConfig = this.historyStore?.getConfigValues(agentName, sessionId);
 
     // Registered before the RPC so replayed notifications have a session to land on
     const placeholder = this.buildSession(conn, agentName, agentId, sessionId, cwd, null, { title, ...directories });
@@ -1050,6 +1230,7 @@ export class SessionManager extends EventEmitter {
         throw new Error('Session was closed while loading.');
       }
       this.applyStateFrom(placeholder, response);
+      if (storedConfig) { await this.restoreStoredConfigValues(placeholder, storedConfig); }
     } catch (e) {
       this.loadingSessionIds.delete(sessionId);
       if (this.store.get(sessionId) === placeholder) { this.removeSession(sessionId, 'user'); }
@@ -1063,6 +1244,7 @@ export class SessionManager extends EventEmitter {
     this.loadingSessionIds.delete(sessionId);
     this.emit('session-load-end', sessionId, agentName, true);
     this.historyStore?.upsertNew(agentName, cwd, sessionId);
+    this.rememberSessionConfig(sessionId);
     return placeholder;
   }
 
@@ -1074,6 +1256,7 @@ export class SessionManager extends EventEmitter {
     const cwd = this.sessionCwd(agentName, sessionId, requestedCwd);
     const agentId = this.agentIdFor(conn, agentName);
     const directories = this.directoriesParam(agentName, additionalDirectories);
+    const storedConfig = this.historyStore?.getConfigValues(agentName, sessionId);
 
     let response: unknown;
     try {
@@ -1093,9 +1276,11 @@ export class SessionManager extends EventEmitter {
 
     const session = this.buildSession(conn, agentName, agentId, sessionId, cwd, response, { title, ...directories });
     this.registerSession(session);
+    if (storedConfig) { await this.restoreStoredConfigValues(session, storedConfig); }
     this.emit('session-created', sessionId, agentName, 'resume' satisfies SessionOrigin);
     if (focus) { this.focusSession(sessionId, { force: true }); }
     this.historyStore?.upsertNew(agentName, cwd, sessionId);
+    this.rememberSessionConfig(sessionId);
     return session;
   }
 
@@ -1358,35 +1543,12 @@ export class SessionManager extends EventEmitter {
   /** Re-apply the pre-resume config choices (model / mode / effort / toggles). */
   private async restoreConfigChoices(session: SessionInfo, previous: SessionConfigOption[] | null): Promise<void> {
     if (!previous || previous.length === 0) { return; }
-    const order = (option: SessionConfigOption): number => {
-      const category = (option as { category?: unknown }).category;
-      if (category === 'model') { return 0; }
-      if (category === 'mode') { return 1; }
-      if (category === 'thought_level') { return 2; }
-      return 3;
-    };
-    const ordered = [...previous].sort((a, b) => order(a) - order(b));
-    for (const prev of ordered) {
-      const current = (session.configOptions ?? []).find(o => o.id === prev.id);
-      if (!current) { continue; }
-      const prevValue = (prev as { currentValue?: unknown }).currentValue;
-      const currentValue = (current as { currentValue?: unknown }).currentValue;
-      if (prevValue === undefined || prevValue === null) { continue; }
-      if (String(prevValue) === String(currentValue)) { continue; }
-      let value: string | boolean;
-      if (current.type === 'boolean') {
-        if (typeof prevValue !== 'boolean') { continue; }
-        value = prevValue;
-      } else {
-        if (typeof prevValue !== 'string' || !optionOffersValue(current, prevValue)) { continue; }
-        value = prevValue;
-      }
-      try {
-        await this.setConfigOption(session.sessionId, current.id, value);
-      } catch (e) {
-        log(`SessionManager: restoring ${current.id} after subagent-model resume failed: ${String(e)}`);
-      }
+    const values: Record<string, string | boolean> = {};
+    for (const prev of previous) {
+      const value = (prev as { currentValue?: unknown }).currentValue;
+      if (typeof value === 'string' || typeof value === 'boolean') { values[prev.id] = value; }
     }
+    await this.restoreStoredConfigValues(session, values);
   }
 
   /**

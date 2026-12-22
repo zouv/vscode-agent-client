@@ -270,6 +270,7 @@ export const bootClient = `
     // [CUSTOM- Agent map（2026-11-09）：换会话就丢掉上一份快照并重新问宿主。
     if (NS.agentMap) { NS.agentMap.setFocus(currentSessionId); }
     NS.tabs.setFocus(summary);
+    if (NS.filesPane && NS.filesPane.setFocus) { NS.filesPane.setFocus(currentSessionId); }
     NS.composer.setFocus(summary, meta);
     // [CUSTOM- 这里原有一行 NS.tabs.renderUsage(meta)（顶部那条进度条）。
     // 顶部进度条已删除，上下文用量只由底部的圆环呈现（composer.setFocus 里画）。
@@ -474,6 +475,7 @@ export const bootClient = `
     if (NS.tail) { NS.tail.setFocus(null); }
     focusedDraftId = draftId;
     NS.tabs.setDraftFocus(draft);
+    if (NS.filesPane && NS.filesPane.setFocus) { NS.filesPane.setFocus(null); }
     NS.composer.setDraft(draft);
     resetTranscript();
     // [CUSTOM- 卡片留在中央，不再让位给一片空白：草稿页的「页面」就是它
@@ -506,6 +508,7 @@ export const bootClient = `
     }
     if (focusedDraftId === draftId) {
       NS.tabs.setDraftFocus(draft);
+      if (NS.filesPane && NS.filesPane.setFocus) { NS.filesPane.setFocus(null); }
       NS.composer.updateDraftCwd(draftId, draft.cwd);
     }
     renderDrafts();
@@ -547,6 +550,7 @@ export const bootClient = `
     }
     currentSessionId = null;
     NS.tabs.setFocus(null);
+    if (NS.filesPane && NS.filesPane.setFocus) { NS.filesPane.setFocus(null); }
     NS.composer.setFocus(null, null);
     NS.composer.forgetDraft(draftId);
     resetTranscript();
@@ -749,6 +753,7 @@ export const bootClient = `
         // [CUSTOM- 子代理分组、发送快捷键、输入卡尺寸（2026-10-21 第二批设置）。
         if (typeof message.flatTools === 'boolean') { applyGrouping(message.flatTools); }
         if (NS.composer && NS.composer.applyUiPrefs) { NS.composer.applyUiPrefs(message); }
+        if (NS.detailPane && NS.detailPane.applyUiPrefs) { NS.detailPane.applyUiPrefs(message); }
         if (NS.shortcuts) { NS.shortcuts.applyPrefs(message); }
         // [CUSTOM- 历史抽屉的显示上限：设置面板改动后同步刷新已打开的列表。
         if (NS.sessionMenu && NS.sessionMenu.applyPrefs) { NS.sessionMenu.applyPrefs(message); }
@@ -844,6 +849,7 @@ export const bootClient = `
         if (message.sessionId === currentSessionId) {
           currentSessionId = null;
           if (NS.tail) { NS.tail.setFocus(null); }
+          if (NS.filesPane && NS.filesPane.setFocus) { NS.filesPane.setFocus(null); }
           // [CUSTOM- Agent map 属于这个会话：一起清掉徽标与面板。
           if (NS.agentMap) { NS.agentMap.setFocus(null); }
           resetTranscript();
@@ -869,9 +875,8 @@ export const bootClient = `
           if (entries[i].kind === 'elicitation') { appendedForm = true; }
           if (entries[i].kind === 'permission') { appendedPermission = true; }
           NS.transcriptView.append(entries[i], entries[i].toolView);
-          // [CUSTOM- The host may re-send a mutated tool entry through 'append'
-          // (instead of 'toolUpdate'); keep an open Details copy in step as well.
-          if (entries[i].kind === 'tool' && NS.detailPane && NS.detailPane.onEntryUpdated) {
+          // [CUSTOM- Details 副本可能是任意记录类型；append 重发 mutated entry 时同步更新。
+          if (NS.detailPane && NS.detailPane.onEntryUpdated) {
             NS.detailPane.onEntryUpdated(entries[i].id);
           }
         }
@@ -915,6 +920,7 @@ export const bootClient = `
       case 'revise':
         if (message.sessionId === currentSessionId) {
           NS.transcriptView.patch(message.entryId, message.patch);
+          if (NS.detailPane && NS.detailPane.onEntryUpdated) { NS.detailPane.onEntryUpdated(message.entryId); }
           NS.outline.invalidate();
           NS.rail.invalidate();
           // [CUSTOM- 同 append：那条记录的高度可能变了（折叠结构/内容）。
@@ -990,6 +996,10 @@ export const bootClient = `
       // [CUSTOM- Draft page: directory candidates, the native
       // picker's result, and the outcome of "create the session and send".
       // All four are TARGETED at this document (the draft is this document's).
+      case 'filesListed':
+        if (NS.filesPane && NS.filesPane.onListed) { NS.filesPane.onListed(message); }
+        break;
+
       case 'directoryChoices':
         NS.directoryMenu.setChoices(message);
         // [CUSTOM- additionalDirectories 菜单也要工作区根候选 —— 同一份数据喂两处。
@@ -1348,6 +1358,8 @@ export const bootClient = `
     NS.outline.init(NS.dom.qs('messages'), NS.dom.qs('outline'), NS.dom.qs('outlineBtn'));
     // [CUSTOM- Details 栏（右栏第二模式）：读本地宽度/按会话记忆，装容器。
     if (NS.detailPane) { NS.detailPane.init(); }
+    // [CUSTOM- Files 栏（右栏第三模式）：当前目录的懒加载文件树。
+    if (NS.filesPane) { NS.filesPane.init(); }
     // [CUSTOM-
     NS.rail.init(NS.dom.qs('messages'), NS.dom.qs('rail'), NS.dom.qs('railTrack'));
     // [CUSTOM- 连接状态卡（取代 sessionMenu 里的空态按钮）。

@@ -1055,6 +1055,37 @@ suite('chat panel: draft page creates the session on first send', () => {
     assert.strictEqual(reply.autoAddWorkspaceFolders, false, 'auto-add is off by default');
   });
 
+  test('Files mode lists one directory level (folders first) and reports errors', async function () {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vac-files-pane-'));
+    try {
+      fs.mkdirSync(path.join(root, 'src'));
+      fs.writeFileSync(path.join(root, 'README.md'), 'hello');
+      const { harness } = draftHarness();
+
+      harness.host.onMessage({ type: 'listFiles', path: root, requestId: 'r1' });
+      await waitFor(() => messagesOf(harness, 'filesListed').length > 0, 'filesListed');
+      const reply = messagesOf(harness, 'filesListed')[0];
+      assert.strictEqual(reply.requestId, 'r1');
+      assert.strictEqual(reply.path, root);
+      assert.strictEqual(reply.error, undefined);
+      const entries = reply.entries as Array<{ name: string; path: string; kind: string }>;
+      assert.deepStrictEqual(entries.map(e => [e.name, e.kind]),
+        [['src', 'directory'], ['README.md', 'file']], 'directories sort before files');
+      assert.strictEqual(path.resolve(entries[0].path).toLowerCase(),
+        path.resolve(root, 'src').toLowerCase());
+
+      harness.surface.sent.length = 0;
+      harness.host.onMessage({ type: 'listFiles', path: path.join(root, 'missing'), requestId: 'r2' });
+      await waitFor(() => messagesOf(harness, 'filesListed').length > 0, 'error filesListed');
+      const bad = messagesOf(harness, 'filesListed')[0];
+      assert.strictEqual(bad.requestId, 'r2');
+      assert.deepStrictEqual(bad.entries, []);
+      assert.ok(typeof bad.error === 'string' && bad.error.length > 0, 'missing folders report an error');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('connect only ensures the process — it does not create a session', async function () {
     // Creating one here would leave an empty session in the agent's history for a
     // user who only wanted to check that the agent starts.
@@ -4171,6 +4202,24 @@ suite('chat panel: ui prefs merge ()', () => {
     return message?.items ?? [];
   }
 
+  test('Details card max height is exposed in settings, clamped, and persisted', async () => {
+    const memento = new FakeMemento();
+    const harness = makeHarness('s-1', 'Claude Code', undefined, new StubPrefs(), {}, memento);
+    const initial = await settingsItems(harness);
+    const row = initial.find(entry => entry.key === 'panel.detailCardMaxHeight');
+    assert.ok(row, 'the Details card max height setting is exposed');
+    assert.strictEqual(row.value, 600);
+
+    harness.host.onMessage({ type: 'setSetting', key: 'panel.detailCardMaxHeight', value: 500 }, 'view');
+    await waitFor(() => prefsOf(harness).detailCardMaxHeight === 500, 'saved 500');
+    assert.strictEqual(prefsOf(harness).detailCardMaxHeight, 500);
+
+    harness.host.onMessage({ type: 'setSetting', key: 'panel.detailCardMaxHeight', value: 99999 }, 'view');
+    await waitFor(() => prefsOf(harness).detailCardMaxHeight === 1200, 'clamped to 1200');
+    harness.host.onMessage({ type: 'setSetting', key: 'panel.detailCardMaxHeight', value: 0 }, 'view');
+    await waitFor(() => prefsOf(harness).detailCardMaxHeight === 0, '0 = no limit');
+  });
+
   test('language defaults to English, persists globally, and reorders advanced model rows', async () => {
     const memento = new FakeMemento();
     const harness = makeHarness('s-1', 'Claude Code', undefined, new StubPrefs(), {}, memento);
@@ -4419,6 +4468,8 @@ suite('chat panel: ui prefs merge ()', () => {
       scrollTop: 'Alt+Shift+KeyA',
       scrollBottom: DEFAULT_SHORTCUTS.scrollBottom,
       focusInput: DEFAULT_SHORTCUTS.focusInput,
+      previousCard: DEFAULT_SHORTCUTS.previousCard,
+      nextCard: DEFAULT_SHORTCUTS.nextCard,
       previousSession: null,
       nextSession: DEFAULT_SHORTCUTS.nextSession,
       closeSession: DEFAULT_SHORTCUTS.closeSession,
@@ -6730,6 +6781,35 @@ suite('chat panel: fork a session from a record', () => {
       [{ agentName: 'Claude Code', sessionId: 's-fork' }],
       '没有消息 id 就不带 _meta（整条会话分叉）');
   });
+
+  test('duplicateSession assigns the forked session to the source group', async () => {
+    const { harness, manager } = harnessWithForker();
+    const prefs = () => harness.surface.sent.filter(m => m.type === 'uiPrefs') as Array<Record<string, unknown>>;
+    const latest = () => prefs()[prefs().length - 1];
+    harness.host.onMessage({
+      type: 'setUiPref',
+      tabGroups: {
+        groups: [{ id: 'g1', name: 'Core', color: 'blue' }],
+        assignments: { 's-fork': 'g1' },
+        collapsed: ['g1'],
+        layout: ['group:g1'],
+      },
+    });
+    await waitFor(() => !!latest()?.tabGroups, 'the group prefs to be stored');
+    harness.surface.sent.length = 0;
+
+    harness.host.onMessage({ type: 'duplicateSession', sessionId: 's-fork', groupId: 'g1' });
+    await waitFor(() => manager.forks.length === 1, 'the duplicate fork to be requested');
+    await waitFor(
+      () => ((latest()?.tabGroups as { assignments?: Record<string, string> } | undefined)
+        ?.assignments?.forked === 'g1'),
+      'the forked session to join the source group',
+    );
+    assert.deepStrictEqual(
+      (latest()?.tabGroups as { collapsed?: string[] }).collapsed, [],
+      'the group is expanded so the new tab is visible',
+    );
+  });
 });
 
 // [CUSTOM- sub-agent 子会话（ACP draft subagent_update）。适配器把子会话**自己的流量**改路由到
@@ -7510,7 +7590,7 @@ suite('chat panel: Side Chat surface isolation', () => {
       outlineOpenBySession: {}, outlineOpenDefault: false, outlineTab: 'messages',
       autoExpandBySession: {}, autoExpandDefault: false,
       autoExpandKinds: ['thought', 'tool'], autoExpandToolHeight: 360, autoExpandThoughtHeight: 240,
-      flatTools: false, findAllCards: false, composerMaxWidth: 720, inputMaxHeight: 320, userMessageMaxHeight: 360, sendKey: 'enter',
+      flatTools: false, findAllCards: false, composerMaxWidth: 720, inputMaxHeight: 320, userMessageMaxHeight: 360, detailCardMaxHeight: 600, sendKey: 'enter',
       defaultModelByAgent: {}, defaultEffortByAgent: {}, recentDirectoryLimit: 8, historyDisplayLimit: 0,
       historyWidth: 600,
       markdownStyle: 'editor',

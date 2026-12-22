@@ -30,6 +30,7 @@ function createClient(ui: Record<string, unknown> = {}): ScrollHarness {
     scrollTop: 0,
     scrollHeight: 3000,
     clientHeight: 500,
+    offsetTop: 0,
     offsetWidth: 500,
     offsetHeight: 500,
     lastElementChild: null as any,
@@ -307,5 +308,98 @@ describe('chat scroll: session-switch restore settles after markdown growth', ()
 
     expect(attrs.tabindex).toBe('-1');
     expect(focused).toEqual([{ preventScroll: true }]);
+  });
+});
+
+describe('chat scroll: J / K line scroll and Alt+J / Alt+K message navigation', () => {
+  function makeCards(tops: number[], kinds?: string[]): any[] {
+    return tops.map((top, index) => ({
+      nodeType: 1,
+      hidden: false,
+      offsetTop: top,
+      getAttribute: (name: string) => {
+        if (name === 'data-entry-id') { return 'card-' + index; }
+        if (name === 'data-kind') { return (kinds && kinds[index]) || 'assistant'; }
+        return null;
+      },
+    }));
+  }
+
+  function withClamping(container: any): void {
+    let raw = container.scrollTop;
+    let height = container.scrollHeight;
+    const max = (): number => Math.max(0, height - container.clientHeight);
+    Object.defineProperty(container, 'scrollHeight', {
+      get: () => height,
+      set: (value: number) => { height = value; },
+      configurable: true,
+    });
+    Object.defineProperty(container, 'scrollTop', {
+      get: () => Math.max(0, Math.min(raw, max())),
+      set: (value: number) => { raw = Math.max(0, Math.min(Number(value) || 0, max())); },
+      configurable: true,
+    });
+  }
+
+  it('scrolls one line with J / K and cancels Tail on a real move', () => {
+    const { scroll, container, tail } = createClient();
+    container.scrollTop = 100;
+    scroll.setTail(true);
+    scroll.scrollByLines(1);
+    expect(container.scrollTop).toBe(120);
+    expect(tail.cancelFromScroll).toHaveBeenCalledTimes(1);
+
+    scroll.setTail(true);
+    scroll.scrollByLines(-1);
+    expect(container.scrollTop).toBe(100);
+    expect(tail.cancelFromScroll).toHaveBeenCalledTimes(2);
+
+    container.scrollTop = 0;
+    scroll.scrollByLines(-1);
+    expect(container.scrollTop).toBe(0);
+    expect(tail.cancelFromScroll).toHaveBeenCalledTimes(2);
+
+    container.scrollTop = 2500;
+    scroll.scrollByLines(1);
+    expect(container.scrollTop).toBe(2500);
+    expect(tail.cancelFromScroll).toHaveBeenCalledTimes(2);
+  });
+
+  it('jumps only between user and assistant message cards', () => {
+    const { scroll, container } = createClient();
+    container.children = makeCards(
+      [8, 208, 408, 608, 808, 1008],
+      ['user', 'tool', 'assistant', 'thought', 'user', 'assistant'],
+    );
+    container.scrollTop = 0;
+
+    scroll.jumpToAdjacentCard(1); // skips the tool card at 208
+    expect(container.scrollTop).toBe(408);
+    scroll.jumpToAdjacentCard(1);
+    expect(container.scrollTop).toBe(808);
+    scroll.jumpToAdjacentCard(-1);
+    expect(container.scrollTop).toBe(408);
+    scroll.jumpToTop();
+    scroll.jumpToAdjacentCard(-1);
+    expect(container.scrollTop).toBe(0);
+  });
+
+  it('keeps stepping through cards whose top cannot be scrolled to the viewport top', () => {
+    const { scroll, container } = createClient();
+    withClamping(container);
+    container.scrollHeight = 600; // max scrollTop = 100
+    container.children = makeCards([0, 50, 100, 200]);
+    container.scrollTop = 0;
+
+    scroll.jumpToAdjacentCard(1);
+    expect(container.scrollTop).toBe(50);
+    scroll.jumpToAdjacentCard(1);
+    expect(container.scrollTop).toBe(100);
+    scroll.jumpToAdjacentCard(1); // card 4 is clamped at 100, but still becomes current
+    expect(container.scrollTop).toBe(100);
+    scroll.jumpToAdjacentCard(-1); // previous of card 4 is card 3 (top 100), not card 2
+    expect(container.scrollTop).toBe(100);
+    scroll.jumpToAdjacentCard(-1);
+    expect(container.scrollTop).toBe(50);
   });
 });

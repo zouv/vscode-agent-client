@@ -45,6 +45,23 @@ export const iconsClient = `
       ['path', { d: 'M3 1.5h4.5L10 4v6.5H3Z' }],
       ['path', { d: 'M7.5 1.5V4H10' }]
     ],
+    // [CUSTOM- 右栏三种模式的图标：大纲（列表）/ 详情（带文字的文档）/ 文件（文件夹）。
+    outline: [
+      ['path', { d: 'M2.2 3.1h7.6' }],
+      ['path', { d: 'M2.2 6h7.6' }],
+      ['path', { d: 'M2.2 8.9h5.2' }]
+    ],
+    details: [
+      ['path', { d: 'M3 1.5h4.5L10 4v6.5H3Z' }],
+      ['path', { d: 'M7.5 1.5V4H10' }],
+      ['path', { d: 'M4.5 5.9h3.6' }],
+      ['path', { d: 'M4.5 8.1h2.6' }]
+    ],
+    files: [
+      ['path', { d: 'M1.5 3h3.1l1 1.1h4.9v5.8H1.5Z' }],
+      ['path', { d: 'M4.3 6h3.8' }],
+      ['path', { d: 'M4.3 8h2.6' }]
+    ],
     assistant: [
       ['path', { d: 'M2.4 3.2h7.2v4.4H5.8L3.6 9.6V7.6H2.4Z' }]
     ],
@@ -210,6 +227,17 @@ export const iconsClient = `
     restore: [
       ['path', { d: 'M9.8 6H2.4' }],
       ['path', { d: 'M5.2 3.2 2.4 6l2.8 2.8' }]
+    ],
+    // [CUSTOM- Details 卡片 Pin 按钮：图钉（未固定/已固定两态）。
+    pin: [
+      ['path', { d: 'M4.2 1.7h3.6' }],
+      ['path', { d: 'M4.6 1.7 4 4.4 2.8 5.8h6.4L8 4.4l-.6-2.7' }],
+      ['path', { d: 'M6 5.8v4.5' }]
+    ],
+    pinFilled: [
+      ['path', { d: 'M4.2 1.7h3.6' }],
+      ['path', { d: 'M4.6 1.7 4 4.4 2.8 5.8h6.4L8 4.4l-.6-2.7', fill: 'currentColor' }],
+      ['path', { d: 'M6 5.8v4.5' }]
     ],
     // [CUSTOM- 设置面板自定义模型行的拖拽手柄：2 × 3 个实心圆点。
     drag: [

@@ -507,7 +507,10 @@ export const transcriptViewClient = `
   function applyMarkdownItem(item) {
     if (item.key) { NS.toolCallView.applyMarkdown(item.key, item.html); }
     else if (item.stream) { applyStreamItem(item); }
-    else { patch(item.entryId, { html: item.html }); }
+    else {
+      patch(item.entryId, { html: item.html });
+      if (NS.detailPane && NS.detailPane.onEntryUpdated) { NS.detailPane.onEntryUpdated(item.entryId); }
+    }
   }
 
   /**
@@ -1856,6 +1859,56 @@ export const transcriptViewClient = `
 
   function cardCount() { return order.length; }
 
+  /**
+   * [CUSTOM- Details 副本：为任意记录重新渲染一份只读卡片，不移动或复用记录区节点。
+   * tool 走 toolCallView 的独立 slotPrefix；assistant/thought 用独立 copy id，避免
+   * 流式 tail/streamFrames 与记录区互抢。副本默认展开折叠区并挂上类型图标。
+   */
+  function renderCopy(entryId, options) {
+    var entry = entryOf(entryId);
+    if (!entry) { return null; }
+    var opts = options || {};
+    var slotPrefix = opts.slotPrefix || 'detail:';
+    if (entry.kind === 'tool') {
+      var tool = entry.toolView || placeholderToolView(entry);
+      var toolNode = NS.toolCallView.render(tool, entryId, { slotPrefix: slotPrefix });
+      var toolBody = toolNode.querySelector('.tool-body');
+      if (toolBody) { toolBody.hidden = false; }
+      var toolHead = toolNode.querySelector('.tool-head');
+      if (toolHead) {
+        toolHead.setAttribute('aria-expanded', 'true');
+        var caret = toolHead.querySelector('.tool-caret');
+        if (caret) { caret.textContent = '\\u25be'; }
+      }
+      var detailButtons = toolNode.querySelectorAll('.tool-open-detail');
+      for (var d = 0; d < detailButtons.length; d++) {
+        if (detailButtons[d].parentNode) { detailButtons[d].parentNode.removeChild(detailButtons[d]); }
+      }
+      return toolNode;
+    }
+    var copy = {};
+    for (var key in entry) {
+      if (Object.prototype.hasOwnProperty.call(entry, key)) { copy[key] = entry[key]; }
+    }
+    if (entry.kind === 'assistant' || entry.kind === 'thought') {
+      copy.id = 'detail-copy:' + entryId;
+    }
+    var node = build(copy);
+    var fold = node.querySelector ? node.querySelector('details') : null;
+    if (fold) {
+      fold.open = true;
+      if (entry.kind === 'thought') {
+        var thoughtBody = fold.querySelector('.thought-body');
+        if (thoughtBody) {
+          lazyThoughts.delete(thoughtBody);
+          applyThoughtBody(thoughtBody, copy);
+        }
+      }
+    }
+    if (NS.icons && NS.icons.attach) { NS.icons.attach(node, entry); }
+    return node;
+  }
+
   /** Unhide a card folded under a parent tool before jumping to it. */
   function reveal(id) {
     var node = nodes[id];
@@ -1905,6 +1958,7 @@ export const transcriptViewClient = `
     messageAnchorCount: messageAnchorCount,
     cardInfo: cardInfo,
     cardCount: cardCount,
+    renderCopy: renderCopy,
     reveal: reveal,
     // [CUSTOM- 内容版本（place/reset 里自增）：置顶条据此缓存用户消息列表。
     version: function () { return contentVersion; }

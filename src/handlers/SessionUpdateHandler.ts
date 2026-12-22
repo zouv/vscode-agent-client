@@ -37,6 +37,18 @@ export class SessionUpdateHandler {
     }
   }
 
+  /**
+   * Move an id to another connection (provider switch). Refuses to steal it from a third
+   * connection; a released owner (undefined) is allowed so rollback still works.
+   */
+  transfer(sessionId: string, fromAgentId: string | undefined, toAgentId: string): void {
+    const owner = this.owners.get(sessionId);
+    if (owner !== undefined && fromAgentId !== undefined && owner !== fromAgentId) {
+      throw new Error('Session id is already owned by another agent connection.');
+    }
+    this.owners.set(sessionId, toAgentId);
+  }
+
   releaseAgent(agentId: string): string[] {
     this.inactiveAgents.add(agentId);
     const released: string[] = [];

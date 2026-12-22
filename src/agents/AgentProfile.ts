@@ -17,6 +17,12 @@ export interface AgentProfile {
   /** Accepts a separate sub-agent model (Claude via `CLAUDE_CODE_SUBAGENT_MODEL`). */
   readonly subagentModel: boolean;
   /**
+   * Can switch the LLM provider / routing env on a live session through
+   * `session/resume` with updated `_meta` (Claude only; Codex binds its provider at
+   * process start and needs a new session).
+   */
+  readonly liveProviderSwitch: boolean;
+  /**
    * Extra `_meta` merged into session/new | load | resume requests. `routingEnv` is the
    * provider env of a derived connection that must travel with every session (Claude only).
    */
@@ -46,6 +52,7 @@ const claudeProfile: AgentProfile = {
   messageFork: true,
   customModels: true,
   subagentModel: true,
+  liveProviderSwitch: true,
   sessionMeta({ customModelIds, routingEnv, subagentModel }) {
     const routingActive = !!routingEnv && Object.keys(routingEnv).length > 0;
     const env = {
@@ -74,6 +81,7 @@ const codexProfile: AgentProfile = {
   messageFork: true,
   customModels: true,
   subagentModel: false,
+  liveProviderSwitch: false,
   sessionMeta({ customModelIds }) {
     return orUndefined(extraModelsMeta(customModelIds));
   },
@@ -87,6 +95,7 @@ const genericProfile: AgentProfile = {
   messageFork: false,
   customModels: false,
   subagentModel: false,
+  liveProviderSwitch: false,
   sessionMeta: () => undefined,
 };
 

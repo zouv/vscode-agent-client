@@ -284,6 +284,34 @@ describe('chat tabs: draft position becomes the session position', () => {
       }),
     }));
   });
+
+  it('keeps a grouped draft in its group after the first message creates a session', () => {
+    const { tabs, bridge } = createClient();
+    tabs.applyPrefs({
+      tabOrder: ['a', 'b', 'c'],
+      tabGroups: {
+        groups: [{ id: 'g1', name: 'G', color: 'blue' }],
+        assignments: { a: 'g1', b: 'g1' },
+        collapsed: [],
+        layout: ['group:g1', 'tab:c'],
+      },
+    });
+    tabs.setGroupsSuspended(false);
+    tabs.setSessions([session('a'), session('b'), session('c')]);
+    tabs.setDrafts([{ draftId: 'd1', cwd: null }], 'd1');
+    tabs.placeDraftAfter('d1', 'a', 'g1');
+    bridge.post.mockClear();
+
+    expect(tabs.adoptDraftPosition('d1', 'fresh')).toBe(true);
+    expect(bridge.post).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'setUiPref',
+      tabOrder: ['a', 'fresh', 'b', 'c'],
+      tabGroups: expect.objectContaining({
+        assignments: expect.objectContaining({ a: 'g1', b: 'g1', fresh: 'g1' }),
+        layout: ['group:g1', 'tab:c'],
+      }),
+    }));
+  });
 });
 
 describe('chat tabs: activateRelative', () => {  it('moves through live sessions in tabModels order and wraps both ways', () => {

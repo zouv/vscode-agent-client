@@ -25,14 +25,14 @@ export const outlineClient = `
   var TITLE_MAX = 500;
   var MIN_WIDTH = 180;
   var MAX_WIDTH_RATIO = 0.5;
-  // [CUSTOM- Details 模式的默认宽度：不小于 420px；与大纲宽度分开记。
+  // [CUSTOM- Details / Files 模式的默认宽度：与大纲宽度分开记。
   var MIN_DETAIL_WIDTH = 420;
+  var MIN_FILES_WIDTH = 280;
 
-  var drawer = null;      // #outline 下拉浮层
+  var drawer = null;      // #outline 下拉浮层（旧版遗留，仅兼容查找）
   var sidebar = null;     // #outlineSidebar 右侧常驻栏
-  var button = null;      // #outlineBtn ☰
-  var pinBtn = null;      // #outlinePin 固定到右侧
-  var unpinBtn = null;    // #outlineUnpin 取消固定
+  var button = null;      // #outlineBtn 右侧边栏功能按钮
+  var unpinBtn = null;    // #outlineUnpin 关闭侧栏
   var resizeEl = null;    // #outlineResize 调宽手柄
   var drawerHead = null;  // 下拉的 .outline-head
   var drawerList = null;  // 下拉的 .outline-list
@@ -40,19 +40,23 @@ export const outlineClient = `
   var sideList = null;    // 侧栏的 .outline-list
   var sideTabs = null;    // 侧栏的 .outline-tabs
   var detailRoot = null;  // #detailPane（详情栏容器）
-  var paneButtons = [];   // [data-rail-pane] 分段按钮
+  var filesRoot = null;   // #filesPane（文件树容器）
+  var railTitle = null;   // #railTitle（当前模式标题）
   var messagesEl = null;  // #messages 滚动容器
   var messageArea = null; // #messageArea（宽度钳制基准）
 
-  var mode = 'popup';     // 'popup' | 'sidebar'（持久化）
-  var isOpen = false;     // 当前形态是否可见
+  var mode = 'sidebar';   // 统一为右侧常驻栏（旧版 popup 形态已移除）
+  var isOpen = false;     // 当前是否可见
   var width = 240;        // 侧栏宽度 px（持久化）
-  // [CUSTOM- 右栏两种内容模式；宽度各自记忆。
-  // 「大纲宽度」仍走宿主 uiPrefs（既有行为），「详情宽度」是客户端本地状态
-  // （vscode.setState，由 detailPane.ts 读写），拖动时只写当前所有者的那一份。
-  var pane = 'outline';   // 'outline' | 'details'
+  // [CUSTOM- 右栏内容模式（Outline / Details / Files）；三种模式各自记宽度。
+  // 「大纲宽度」走宿主 uiPrefs；「详情宽度」「文件树宽度」是客户端本地状态。
+  var pane = 'outline';   // 'outline' | 'details' | 'files'
   var widthOwner = 'outline';
   var detailWidth = 0;
+  var filesWidth = 0;
+  var railButtonPane = null;
+  var PANE_ICON = { outline: 'outline', details: 'details', files: 'files' };
+  var PANE_LABEL = { outline: 'Outline', details: 'Details', files: 'Files' };
 
   /** IME 合成中（含死键 / AltGraph）的 Escape 属于输入法，不是大纲的快捷键。 */
   function composing(event) {
@@ -184,7 +188,7 @@ export const outlineClient = `
    */
   var anchorsPresent = false;
 
-  /** The ☰ button only makes sense once there is something to navigate. */
+  /** The sidebar button stays available for its mode menu (Files/Details even without messages). */
   function syncButton() {
     // [ / 075] O(1)：计数由 transcriptView 维护（messageAnchorCount
     // 覆盖 user+assistant），不要在每次 append 上全量走 anchors()。
@@ -192,8 +196,29 @@ export const outlineClient = `
     var messages = NS.transcriptView.messageAnchorCount();
     var cards = NS.transcriptView.cardCount ? NS.transcriptView.cardCount() : 0;
     anchorsPresent = messages > 0 || cards > 0;
-    if (button) { button.hidden = !anchorsPresent; }
+    if (button) { button.hidden = false; }
     renderVisibility();
+  }
+
+  /** Keep the header button icon/label in step with the selected rail mode. */
+  function syncRailButton() {
+    if (!button) { return; }
+    button.setAttribute('data-rail-menu', '');
+    button.setAttribute('aria-haspopup', 'menu');
+    // [CUSTOM- 只在模式真变了时重建子节点：show() 会经过这里；若每次点击左键都清空
+    // button，事件目标 SVG 会被摘出 DOM，popup 点击外部判定/其它委托就会把它当外部点击。
+    if (railButtonPane === pane && button.querySelector('.rail-menu-mark')) { return; }
+    railButtonPane = pane;
+    NS.dom.clear(button);
+    var icon = NS.icons && NS.icons.icon
+      ? NS.icons.icon(PANE_ICON[pane] || 'outline', 'btn-icon') : null;
+    if (icon) { button.appendChild(icon); }
+    var mark = NS.dom.el('span', 'rail-menu-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    button.appendChild(mark);
+    var label = PANE_LABEL[pane] || 'Outline';
+    button.title = label + ' sidebar (right-click to choose mode)';
+    button.setAttribute('aria-label', label + ' sidebar; right-click to choose mode');
   }
 
   function rowSignature(entry, cards) {
@@ -277,11 +302,10 @@ export const outlineClient = `
     tops = null;
   }
 
-  /** Render the visible surface (dropdown or sidebar), if any. */
+  /** Render the visible outline list in the right sidebar. */
   function render(onlyIfChanged) {
-    if (!isOpen) { return; }
-    if (mode === 'sidebar') { renderInto(sideHead, sideList, onlyIfChanged); }
-    else { renderInto(drawerHead, drawerList, onlyIfChanged); }
+    if (!isOpen || pane !== 'outline' || !sideHead || !sideList) { return; }
+    renderInto(sideHead, sideList, onlyIfChanged);
   }
 
   // [CUSTOM- invalidate() fires per streamed chunk: coalesce its re-render to one
@@ -296,33 +320,24 @@ export const outlineClient = `
     });
   }
 
-  /** Show exactly the section the current pane owns (outline list vs detail). */
+  /** Show exactly the section the current pane owns (outline list / details / files). */
   function syncPane() {
-    var details = pane === 'details';
-    if (sideTabs) { sideTabs.hidden = details; }
-    if (sideHead) { sideHead.hidden = details; }
-    if (sideList) { sideList.hidden = details; }
-    if (detailRoot) { detailRoot.hidden = !details; }
-    for (var i = 0; i < paneButtons.length; i++) {
-      var on = paneButtons[i].getAttribute('data-rail-pane') === pane;
-      if (on) { paneButtons[i].classList.add('active'); } else { paneButtons[i].classList.remove('active'); }
-      paneButtons[i].setAttribute('aria-selected', on ? 'true' : 'false');
-    }
+    var outlineActive = pane === 'outline';
+    if (sideTabs) { sideTabs.hidden = !outlineActive; }
+    if (sideHead) { sideHead.hidden = !outlineActive; }
+    if (sideList) { sideList.hidden = !outlineActive; }
+    if (detailRoot) { detailRoot.hidden = pane !== 'details'; }
+    if (filesRoot) { filesRoot.hidden = pane !== 'files'; }
+    if (railTitle) { railTitle.textContent = PANE_LABEL[pane] || 'Outline'; }
+    syncRailButton();
   }
 
   /** Sync .hidden and the button's .on state to isOpen/mode/有没有可导航的东西。 */
   function renderVisibility() {
-    // [CUSTOM- Nothing to navigate ⇒ no form of this outline is shown,
-    // whichever it is (see anchorsPresent). The MODE is a preference and survives —
-    // the pinned column comes back by itself with the first message.
-    // Details mode is different: it is a content surface, so an empty state is a
-    // legitimate thing to show and the "no anchors" rule must not hide the rail.
-    var navOk = pane === 'details' ? true : anchorsPresent;
-    var live = isOpen && navOk;
-    var railMode = mode === 'sidebar' || pane === 'details';
-    if (drawer) { drawer.hidden = !(live && mode === 'popup' && pane === 'outline'); }
-    if (sidebar) { sidebar.hidden = !(live && railMode); }
-    if (button) { button.classList.toggle('on', live); }
+    var live = isOpen;
+    if (drawer) { drawer.hidden = true; }
+    if (sidebar) { sidebar.hidden = !live; }
+    if (button) { button.hidden = false; button.classList.toggle('on', live); }
     syncPane();
     // [CUSTOM- 写在 sidebar.hidden 之后：输入区的版心对齐要知道侧栏**此刻**
     // 是不是真的占着宽度（见 applyReserve）。
@@ -422,11 +437,11 @@ export const outlineClient = `
 
   /** Coalesced scroll pass: layout reads happen here, never in the handler. */
   function onScroll() {
-    if (!isOpen || scrollQueued) { return; }
+    if (!isOpen || pane !== 'outline' || scrollQueued) { return; }
     scrollQueued = true;
     NS.dom.schedule(function () {
       scrollQueued = false;
-      if (isOpen) { syncActive(); }
+      if (isOpen && pane === 'outline') { syncActive(); }
     });
   }
 
@@ -439,133 +454,152 @@ export const outlineClient = `
     NS.scroll.jumpTo(node);
     if (NS.rail && NS.rail.reflow) { NS.rail.reflow(); }
     setActive(id);
-    // [CUSTOM- 侧栏是常驻导航：跳转后不关；下拉维持「跳完收起」。
-    if (mode === 'popup') { hide(); }
   }
 
   function show() {
     isOpen = true;
-    // [CUSTOM- 打开侧栏 = 一次**持久的**选择（下拉是临时的，不动这套状态）。
-    if (mode === 'sidebar') { rememberSidebarOpen(true); }
-    widthOwner = pane === 'details' ? 'details' : 'outline';
+    rememberSidebarOpen(true);
+    widthOwner = pane === 'details' ? 'details' : (pane === 'files' ? 'files' : 'outline');
+    if (pane === 'details') { ensureDetailWidth(); }
+    if (pane === 'files') { ensureFilesWidth(); }
     renderVisibility();
     applyWidth();
     render();
     // [CUSTOM- Reopening the rail shows what was there: in Details mode the
-    // controller restores the remembered entry (or paints the empty state).
-    if (NS.detailPane && NS.detailPane.onPaneChanged) { NS.detailPane.onPaneChanged(pane); }
-    NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
+    // controller restores pinned / remembered cards (or paints the empty state).
+    if (pane === 'details' && NS.detailPane && NS.detailPane.onPaneChanged) {
+      NS.detailPane.onPaneChanged('details');
+    }
+    if (pane === 'files' && NS.filesPane && NS.filesPane.onPaneChanged) {
+      NS.filesPane.onPaneChanged('files');
+    }
+    NS.dom.schedule(function () { if (isOpen && pane === 'outline') { tops = null; syncActive(); } });
   }
 
-  /** 隐藏当前可见形态（isOpen = false）。下拉是临时的；**侧栏的关闭要记下来并落盘**（见 204）。 */
+  /** 关闭侧栏（统一交互：所有模式都由同一个开/关状态管理，并落盘）。 */
   function hide() {
     if (!isOpen) { return; }
     isOpen = false;
-    if (mode === 'sidebar') { rememberSidebarOpen(false); }
+    rememberSidebarOpen(false);
     renderVisibility();
   }
 
-  /** 关闭下拉浮层。会话切换（boot.ts 调 close）时的语义：只针对临时下拉；
-      钉住的侧栏要保持常驻，所以 sidebar 模式下这是 no-op。 */
-  function close() {
-    if (mode === 'popup') { hide(); }
-  }
+  /** 会话切换由 setSession 按会话的开/关状态驱动，这里保持 no-op。 */
+  function close() { /* no-op: visibility follows setSession */ }
 
   function toggle() { if (isOpen) { hide(); } else { show(); } }
 
-  /** [CUSTOM- 详情栏的宽度：只在 details 所有者生效，且不小于大纲宽度。
-      客户端本地持久化，不走 host uiPrefs（与大纲宽度分开记）。 */
-  function maxWidth(forDetails) {
+  function maxWidth(owner) {
     if (!messageArea || !messageArea.clientWidth) { return 9999; }
     var half = Math.max(MIN_WIDTH, Math.floor(messageArea.clientWidth * MAX_WIDTH_RATIO));
-    // [CUSTOM- The Details default is 420px; on a narrow panel the outline's
-    // "half the message area" cap would silently shrink it below its own minimum.
-    return forDetails ? Math.max(MIN_DETAIL_WIDTH, half) : half;
+    if (owner === 'details') { return Math.max(MIN_DETAIL_WIDTH, half); }
+    if (owner === 'files') { return Math.max(MIN_FILES_WIDTH, half); }
+    return half;
   }
 
-  function clampWidth(value, forDetails) {
-    return clamp(value, MIN_WIDTH, maxWidth(forDetails));
+  function clampWidth(value, owner) {
+    return clamp(value, MIN_WIDTH, maxWidth(owner));
   }
 
   function setDetailWidth(value) {
     if (typeof value !== 'number' || !isFinite(value)) { return; }
-    detailWidth = clampWidth(value, true);
+    detailWidth = clampWidth(value, 'details');
     if (widthOwner === 'details') { applyWidth(); }
   }
 
-  /** 大纲宽度（详情控制器只读它，用于把两份宽度一起放进客户端状态）。 */
+  function setFilesWidth(value) {
+    if (typeof value !== 'number' || !isFinite(value)) { return; }
+    filesWidth = clampWidth(value, 'files');
+    if (widthOwner === 'files') { applyWidth(); }
+  }
+
+  /** 大纲宽度（本地状态持久化时一起保存）。 */
   function getOutlineWidth() { return width; }
 
   function setOutlineWidth(value) {
     if (typeof value !== 'number' || !isFinite(value)) { return; }
-    width = clampWidth(value, false);
-    if (widthOwner !== 'details') { applyWidth(); }
+    width = clampWidth(value, 'outline');
+    if (widthOwner === 'outline') { applyWidth(); }
   }
 
-  /** 该用哪一份宽度：详情模式用详情宽度，其余用大纲宽度。 */
+  /** 该用哪一份宽度：三种模式各用自己的一份。 */
   function activeWidth() {
-    return widthOwner === 'details' && detailWidth ? detailWidth : width;
+    if (widthOwner === 'details' && detailWidth) { return detailWidth; }
+    if (widthOwner === 'files' && filesWidth) { return filesWidth; }
+    return width;
   }
 
   function ensureDetailWidth() {
-    if (!detailWidth) { detailWidth = clampWidth(Math.max(width, MIN_DETAIL_WIDTH), true); }
+    if (!detailWidth) { detailWidth = clampWidth(Math.max(width, MIN_DETAIL_WIDTH), 'details'); }
     return detailWidth;
   }
 
-  /** [CUSTOM- 分段控件 [Outline][Details]。切到 Details 不会丢大纲的宽度。 */
+  function ensureFilesWidth() {
+    if (!filesWidth) { filesWidth = clampWidth(Math.max(width, MIN_FILES_WIDTH), 'files'); }
+    return filesWidth;
+  }
+
+  /** [CUSTOM- 右栏模式（Outline / Details / Files）。菜单切换用；三种模式各自保留宽度。 */
   function setPane(next) {
-    pane = next === 'details' ? 'details' : 'outline';
+    pane = next === 'details' ? 'details' : (next === 'files' ? 'files' : 'outline');
     if (pane === 'details') {
       ensureDetailWidth();
       widthOwner = 'details';
-      if (!isOpen) {
-        isOpen = true;
-        mode = 'sidebar';
-        rememberSidebarOpen(true);
-      }
+    } else if (pane === 'files') {
+      ensureFilesWidth();
+      widthOwner = 'files';
     } else {
       widthOwner = 'outline';
+    }
+    if (!isOpen) {
+      isOpen = true;
+      rememberSidebarOpen(true);
     }
     syncPane();
     applyWidth();
     renderVisibility();
     if (isOpen) { render(); }
-    if (NS.detailPane && NS.detailPane.onPaneChanged) { NS.detailPane.onPaneChanged(pane); }
-    NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
+    if (pane === 'details' && NS.detailPane && NS.detailPane.onPaneChanged) {
+      NS.detailPane.onPaneChanged('details');
+    }
+    if (pane === 'files' && NS.filesPane && NS.filesPane.onPaneChanged) {
+      NS.filesPane.onPaneChanged('files');
+    }
+    NS.dom.schedule(function () { if (isOpen && pane === 'outline') { tops = null; syncActive(); } });
   }
 
-  /** [CUSTOM- 「在详情栏里打开」的唯一入口：强制常驻右栏 + Details 模式。 */
+  /** Right-click menu items for the rail button (icons + switch + open). */
+  function railMenuItems() {
+    var modes = ['outline', 'details', 'files'];
+    var items = [];
+    for (var i = 0; i < modes.length; i++) {
+      (function (modeName) {
+        items.push({
+          label: PANE_LABEL[modeName],
+          icon: PANE_ICON[modeName],
+          run: function () {
+            setPane(modeName);
+            if (!isOpen) { show(); }
+          }
+        });
+      })(modes[i]);
+    }
+    return items;
+  }
+
+  /** [CUSTOM- 「在详情栏里打开」的唯一入口：强制切到 Details 模式并打开侧栏。 */
   function openRail() {
-    mode = 'sidebar';
-    isOpen = true;
-    rememberSidebarOpen(true);
     pane = 'details';
     ensureDetailWidth();
     widthOwner = 'details';
+    isOpen = true;
+    rememberSidebarOpen(true);
     syncPane();
     applyWidth();
     renderVisibility();
     render();
     if (NS.detailPane && NS.detailPane.onPaneChanged) { NS.detailPane.onPaneChanged('details'); }
-    NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
-  }
-
-  /** [CUSTOM- 钉住：下拉 → 常驻右栏。 */
-  function pin() {
-    mode = 'sidebar';
-    isOpen = true;
-    renderVisibility();
-    render();
-    rememberSidebarOpen(true);
-    NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
-  }
-
-  /** [CUSTOM- 取消固定：收起侧栏，回到下拉形态（不自动展开下拉）。 */
-  function unpin() {
-    mode = 'popup';
-    isOpen = false;
-    renderVisibility();
-    rememberSidebarOpen(false);
+    NS.dom.schedule(function () { if (isOpen && pane === 'outline') { tops = null; syncActive(); } });
   }
 
   /** [CUSTOM- 这个会话的侧栏该不该显示（没有记录就跟默认值走）。 */
@@ -623,14 +657,13 @@ export const outlineClient = `
     currentSessionId = sessionId || null;
     if (currentSessionId && known.indexOf(currentSessionId) < 0) { known.push(currentSessionId); }
     seedKnown();
-    if (mode !== 'sidebar') { return; }   // 下拉形态有自己的开关，不受影响
     var next = sidebarOpenFor(currentSessionId);
     if (next === isOpen) { return; }
     isOpen = next;
     renderVisibility();
     if (isOpen) {
       render();
-      NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
+      NS.dom.schedule(function () { if (isOpen && pane === 'outline') { tops = null; syncActive(); } });
     }
   }
 
@@ -684,11 +717,11 @@ export const outlineClient = `
 
   /** Tool status/title updates only matter to the Cards tab; coalesce them. */
   function noteToolUpdate() {
-    if (!isOpen || tab !== 'cards' || cardsPending) { return; }
+    if (!isOpen || pane !== 'outline' || tab !== 'cards' || cardsPending) { return; }
     cardsPending = true;
     NS.dom.schedule(function () {
       cardsPending = false;
-      if (isOpen && tab === 'cards') {
+      if (isOpen && pane === 'outline' && tab === 'cards') {
         tops = null;
         render();
       }
@@ -702,7 +735,7 @@ export const outlineClient = `
     if (NS.bridge && NS.bridge.post) {
       NS.bridge.post({
         type: 'setUiPref',
-        outlineMode: mode,
+        outlineMode: 'sidebar',
         outlineWidth: width,
         // [CUSTOM- "侧栏开/关"也一起落盘（整份表 + 一个默认值，同 Times）。
         outlineOpenBySession: openBySession,
@@ -723,7 +756,7 @@ export const outlineClient = `
     lastPrefsKey = prefsKey;
     if (!prefs) { return; }
     prefsSeen = true;
-    mode = prefs.outlineMode === 'sidebar' ? 'sidebar' : 'popup';
+    // 统一为右侧边栏；旧 outlineMode 偏好保留读取兼容，但不再有 dropdown 形态。
     if (prefs.outlineTab === 'cards' || prefs.outlineTab === 'messages') { tab = prefs.outlineTab; }
     if (prefs.outlineOpenBySession && typeof prefs.outlineOpenBySession === 'object') {
       var next = {};
@@ -735,21 +768,18 @@ export const outlineClient = `
       openBySession = next;
     }
     if (typeof prefs.outlineOpenDefault === 'boolean') { openDefault = prefs.outlineOpenDefault; }
-    // 旧记录（203 之前）里没有这两项：那时"钉住"等于"每个会话都开着"，所以按 mode 补一次默认值，
-    // 免得升级后用户的侧栏无声消失（之后由用户的下一次动作接管）。
-    else if (mode === 'sidebar' && !hasOpenState()) { openDefault = true; }
+    // 旧记录（203 之前）里没有这两项：按旧的"钉住=默认开着"迁移一次。
+    else if (!hasOpenState()) { openDefault = true; }
     if (typeof prefs.outlineWidth === 'number') { width = clamp(prefs.outlineWidth, MIN_WIDTH, 9999); }
     seedKnown();
     applyWidth();
-    // [CUSTOM- **不再**是 isOpen = (mode === 'sidebar')：那一句让"任何一次回话"
-    // 都变成"重新打开侧栏"（用户报的第 1 条：点一下 Times 就弹回来）。开/关一律从上面那两份
-    // 按会话的状态推出来 —— 回话只是让两端收敛，不再是"命令"。
-    if (mode === 'sidebar') { isOpen = sidebarOpenFor(currentSessionId); }
+    // [CUSTOM- 开/关从按会话的两份持久状态推出来，回话只是让两端收敛，不再是"命令"。
+    isOpen = sidebarOpenFor(currentSessionId);
     syncTabs();
     renderVisibility();
     if (isOpen) {
       render();
-      NS.dom.schedule(function () { if (isOpen) { tops = null; syncActive(); } });
+      NS.dom.schedule(function () { if (isOpen && pane === 'outline') { tops = null; syncActive(); } });
     }
   }
 
@@ -790,7 +820,7 @@ export const outlineClient = `
 
   var dragOwner = 'outline';
   /** [CUSTOM- 调宽手柄：拖左变宽、拖右变窄（负号决定方向）。
-      拖动只写**当前模式**的宽度；详情模式落盘到客户端本地，不覆盖大纲宽度。 */
+      拖动只写**当前模式**的宽度；Outline/Details/Files 三份互不覆盖。 */
   function initResize() {
     if (!resizeEl || !sidebar) { return; }
     resizeEl.addEventListener('pointerdown', function (event) {
@@ -803,8 +833,10 @@ export const outlineClient = `
     });
     resizeEl.addEventListener('pointermove', function (event) {
       if (!dragging) { return; }
-      var next = clampWidth(dragStartW - (event.clientX - dragStartX), dragOwner === 'details');
-      if (dragOwner === 'details') { detailWidth = next; } else { width = next; }
+      var next = clampWidth(dragStartW - (event.clientX - dragStartX), dragOwner);
+      if (dragOwner === 'details') { detailWidth = next; }
+      else if (dragOwner === 'files') { filesWidth = next; }
+      else { width = next; }
       applyWidth();
     });
     resizeEl.addEventListener('pointerup', function (event) {
@@ -815,10 +847,16 @@ export const outlineClient = `
         if (NS.detailPane && NS.detailPane.onWidthCommitted) {
           NS.detailPane.onWidthCommitted(detailWidth);
         }
+      } else if (dragOwner === 'files') {
+        if (NS.boot && NS.boot.persistUi) {
+          NS.boot.persistUi({ outlineWidthLocal: width, detailPaneWidth: detailWidth, filesPaneWidth: filesWidth });
+        }
       } else {
         persistPrefs();
-        // [CUSTOM- 客户端本地也留一份（vscode.setState），与详情宽度一起。
-        if (NS.boot && NS.boot.persistUi) { NS.boot.persistUi({ outlineWidthLocal: width }); }
+        // [CUSTOM- 客户端本地也留一份（vscode.setState），与详情/文件树宽度一起。
+        if (NS.boot && NS.boot.persistUi) {
+          NS.boot.persistUi({ outlineWidthLocal: width, detailPaneWidth: detailWidth, filesPaneWidth: filesWidth });
+        }
       }
       // 宽度变化会改变 #messages 的折行 → 左 rail 圆点要重对齐。
       if (NS.rail && NS.rail.reflow) { NS.rail.reflow(); }
@@ -848,34 +886,23 @@ export const outlineClient = `
     messagesEl = messages;
     drawer = drawerEl;
     button = buttonEl;
-    drawerList = drawer.querySelector('.outline-list');
-    // [CUSTOM- 钉住按钮并进了 .outline-head（"N messages" 同一行），
-    // 计数放 .outline-head-info 子容器里，这样 render() 清 head 不会抹掉钉住按钮。
-    drawerHead = drawer.querySelector('.outline-head-info');
+    if (drawer) {
+      drawerList = drawer.querySelector('.outline-list');
+      drawerHead = drawer.querySelector('.outline-head-info');
+    }
     sidebar = NS.dom.qs('outlineSidebar');
     if (sidebar) {
       sideList = sidebar.querySelector('.outline-list');
       sideHead = sidebar.querySelector('.outline-head');
       sideTabs = sidebar.querySelector('.outline-tabs');
       detailRoot = NS.dom.qs('detailPane');
-      paneButtons = sidebar.querySelectorAll ? sidebar.querySelectorAll('[data-rail-pane]') : [];
-      for (var p = 0; p < paneButtons.length; p++) {
-        (function (control) {
-          control.addEventListener('click', function (event) {
-            event.preventDefault();
-            event.stopPropagation();
-            setPane(control.getAttribute('data-rail-pane'));
-          });
-        })(paneButtons[p]);
-      }
+      filesRoot = NS.dom.qs('filesPane');
+      railTitle = NS.dom.qs('railTitle');
     }
-    pinBtn = NS.dom.qs('outlinePin');
     unpinBtn = NS.dom.qs('outlineUnpin');
     resizeEl = NS.dom.qs('outlineResize');
     messageArea = NS.dom.qs('messageArea');
     tabContainers = [];
-    var tabHosts = drawer.querySelectorAll ? drawer.querySelectorAll('[data-outline-tabs]') : [];
-    for (var t = 0; t < tabHosts.length; t++) { tabContainers.push(tabHosts[t]); }
     if (sidebar && sidebar.querySelectorAll) {
       var sidebarTabs = sidebar.querySelectorAll('[data-outline-tabs]');
       for (var s = 0; s < sidebarTabs.length; s++) { tabContainers.push(sidebarTabs[s]); }
@@ -888,23 +915,14 @@ export const outlineClient = `
       event.preventDefault();
       toggle();
     });
-    drawer.addEventListener('click', onClick);
+    if (drawer) { drawer.addEventListener('click', onClick); }
     if (sidebar) { sidebar.addEventListener('click', onClick); }
     messages.addEventListener('scroll', onScroll);
-    if (pinBtn) {
-      pinBtn.addEventListener('click', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        pin();
-      });
-    }
     if (unpinBtn) {
       unpinBtn.addEventListener('click', function (event) {
         event.preventDefault();
         event.stopPropagation();
-        // [CUSTOM- 详情模式下 ✕ 只关栏，保留「Details」这一模式（再次打开还是它）；
-        // 大纲模式维持原有的「取消固定、回到下拉」语义。
-        if (pane === 'details') { hide(); } else { unpin(); }
+        hide();
       });
     }
     initResize();
@@ -929,13 +947,6 @@ export const outlineClient = `
       event.stopPropagation();
       hide();
     }, true);
-    // [CUSTOM- 点击外部只关临时下拉；钉住的侧栏是常驻面板，
-    // 在 transcript 里点来点去不该把它关掉。
-    document.addEventListener('click', function (event) {
-      if (!isOpen || mode !== 'popup') { return; }
-      if (drawer.contains(event.target) || button.contains(event.target)) { return; }
-      hide();
-    });
 
     // [CUSTOM- 初始偏好不再从 webview 本地读：boot 后宿主通过
     // 'uiPrefs' 消息调 applyPrefs 带回（跨窗口重载 / 编辑器面板重开都存活）。
@@ -960,10 +971,13 @@ export const outlineClient = `
     // 打开右栏、读写自己的宽度；大纲宽度仍归宿主 uiPrefs。
     setPane: setPane,
     pane: function () { return pane; },
+    railMenuItems: railMenuItems,
     openRail: openRail,
     getWidth: function () { return activeWidth(); },
     setDetailWidth: setDetailWidth,
     getDetailWidth: function () { return detailWidth; },
+    setFilesWidth: setFilesWidth,
+    getFilesWidth: function () { return filesWidth; },
     getOutlineWidth: getOutlineWidth,
     setOutlineWidth: setOutlineWidth
   };

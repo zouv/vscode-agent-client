@@ -138,6 +138,10 @@ suite('review regression: cancellation and ownership', () => {
     updates.releaseAgent('first-agent');
     assert.strictEqual(updates.accepts('shared', 'first-agent'), false, 'late traffic from disconnected connections is ignored');
     assert.strictEqual(updates.accepts('shared', 'second-agent'), true);
+    updates.transfer('shared', 'second-agent', 'third-agent');
+    assert.strictEqual(updates.accepts('shared', 'second-agent'), false);
+    assert.strictEqual(updates.accepts('shared', 'third-agent'), true);
+    assert.throws(() => updates.transfer('shared', 'first-agent', 'fourth-agent'), /another agent/);
     updates.dispose();
   });
 

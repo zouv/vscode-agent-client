@@ -38,6 +38,8 @@
 
 **滚轮滚动必须清掉待落定意图（2026-12-15 修复）**：滚轮门控分支用 `writeTop(before + delta.y)` 移动面板，它写完后派发的 scroll 事件被 `lastProgrammaticTop` 判成 `fromProgram` ⇒ `onScroll(fromUser=false)` 不会执行 `pendingBottom` / `restoreTarget` 的清除；`afterMarkdownSlice → reassert()` 随后把视口重新写回 `scrollHeight`，表现为流式会话里「滚轮向上滚一点、界面闪一下、又定回底部」。现在门控在面板**真实位移 > 0.5px** 时调用 `notePanelUserScroll()`：记 `userScrollAt`、`cancelTail('scroll')`，并清掉 `pendingBottom` / `restoreAnchor`（以及偏离 `expectedTop` > 2px 时的 `restoreTarget`）；夹紧没位移的滚轮仍不消费意图。回归测试见 `src/test/chat-client.test.ts` 的 `scroll: 内层滚动卡片的焦点门控与自动追尾` 套件。
 
+**消息区键盘导航（2026-12-22）**：`jumpToAdjacentCard(direction)` 只取 `#messages` 直系 `data-kind="user"` / `"assistant"` 的消息卡片（与大纲 Messages 一致），按视口顶（`scrollTop + offsetTop + 8`）找当前消息卡片并调用 `jumpTo` 落到下一条 / 上一条；`navCardId` 记住上次落点，避免短卡片贴近底部时被 `scrollTop` 夹紧导致原地卡住，用户真实滚动 / 点按 / 切会话后清空。`scrollByLines(direction)` 用 `#messages` 计算行高（`normal` 时按 `font-size × 1.45`，兜底 20px）逐行上下滚，真实位移时取消 Tail 并清掉恢复 / 贴底意图；边界无位移不消费 Tail。快捷键门控见 `html/client/shortcuts.ts`：`Alt+J` / `Alt+K` 仅 `#messages` 或 `#composer` 聚焦时生效，无修饰 `J` / `K` 仅 `#messages` 聚焦且不在输入控件中生效。
+
 ### 5.54 Tail（消息面板自动追尾）与会话级开关的「落定」（2026-10-28）
 
 **为什么要它**：用户要一个"一直跟到最后一条"的显式开关；并且明确要求 **Tail / Times / 自动展开 /

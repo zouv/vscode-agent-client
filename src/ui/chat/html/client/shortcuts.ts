@@ -6,6 +6,8 @@ export const shortcutsClient = `
     scrollTop: 'Alt+KeyA',
     scrollBottom: 'Alt+KeyE',
     focusInput: 'Alt+KeyI',
+    previousCard: 'Alt+KeyK',
+    nextCard: 'Alt+KeyJ',
     previousSession: 'Alt+KeyP',
     nextSession: 'Alt+KeyN',
     closeSession: 'Alt+KeyW',
@@ -69,6 +71,37 @@ export const shortcutsClient = `
     return false;
   }
 
+  function focusIn(event, selector) {
+    var active = document.activeElement;
+    if (active && active.closest && active.closest(selector)) { return true; }
+    var target = event && event.target;
+    return !!(target && target.closest && target.closest(selector));
+  }
+
+  function editableFocus(event) {
+    var active = document.activeElement;
+    if (active && active.closest && active.closest('input, textarea, select, [contenteditable]')) {
+      return true;
+    }
+    var target = event && event.target;
+    return !!(target && target.closest
+      && target.closest('input, textarea, select, [contenteditable]'));
+  }
+
+  /**
+   * J / K scroll one line only while the transcript itself is focused.
+   * No modifiers: Alt+J / Alt+K are the card navigation shortcuts above.
+   */
+  function transcriptScrollDirection(event) {
+    if (!event || event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.key === 'Dead'
+        || (event.getModifierState && event.getModifierState('AltGraph'))) { return 0; }
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) { return 0; }
+    if (event.code !== 'KeyJ' && event.code !== 'KeyK') { return 0; }
+    if (!focusIn(event, '#messages') || editableFocus(event)) { return 0; }
+    return event.code === 'KeyJ' ? 1 : -1;
+  }
+
   /**
    * [CUSTOM- 固定功能键：F2 重命名会话 / F3 会话历史 / F4 目录地址栏。
    * 它们是无修饰的属性键，不进可配置快捷键表（设置录制器只收带修饰的组合）。
@@ -120,6 +153,12 @@ export const shortcutsClient = `
       } else if (NS.composer && NS.composer.isComposable
           && NS.composer.isComposable() && NS.composer.focusInput) { NS.composer.focusInput(); }
     }
+    else if (action === 'previousCard' && NS.scroll && NS.scroll.jumpToAdjacentCard) {
+      NS.scroll.jumpToAdjacentCard(-1);
+    }
+    else if (action === 'nextCard' && NS.scroll && NS.scroll.jumpToAdjacentCard) {
+      NS.scroll.jumpToAdjacentCard(1);
+    }
     else if (action === 'previousSession' && NS.tabs && NS.tabs.activateRelative) { NS.tabs.activateRelative(-1); }
     else if (action === 'nextSession' && NS.tabs && NS.tabs.activateRelative) { NS.tabs.activateRelative(1); }
     // 与 tab 上的 × / 中键 / 右键 Close 共用 closeModel 那条路（草稿丢弃、待恢复遗忘、
@@ -154,11 +193,20 @@ export const shortcutsClient = `
       return;
     }
     if (blocked(event)) { return; }
+    var lineDirection = transcriptScrollDirection(event);
+    if (lineDirection) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (NS.scroll && NS.scroll.scrollByLines) { NS.scroll.scrollByLines(lineDirection); }
+      return;
+    }
     var shortcut = fromEvent(event);
     if (!shortcut) { return; }
     var actions = Object.keys(bindings);
     for (var i = 0; i < actions.length; i++) {
       if (bindings[actions[i]] !== shortcut) { continue; }
+      if ((actions[i] === 'previousCard' || actions[i] === 'nextCard')
+          && !focusIn(event, '#messages, #composer')) { return; }
       // 重复 keydown 仍要挡住冒泡（否则工作台会收到连发），但动作只执行一次。
       event.preventDefault();
       event.stopPropagation();

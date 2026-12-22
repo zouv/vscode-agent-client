@@ -15,6 +15,8 @@ function createClient() {
     scroll: {
       jumpToTop: () => calls.push('top'), jumpToLatest: () => calls.push('bottom'),
       focusMessages: () => calls.push('messages'),
+      jumpToAdjacentCard: (direction: number) => calls.push('card:' + direction),
+      scrollByLines: (direction: number) => calls.push('line:' + direction),
     },
     tabs: {
       activateRelative: (n: number) => calls.push(String(n)),
@@ -127,5 +129,56 @@ describe('chat shortcuts', () => {
     const target = { closest: (selector: string) => selector.startsWith('input') ? {} : null };
     expect(key('KeyA', { target }).defaultPrevented).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  it('dispatches Alt+J and Alt+K message navigation only from the message panel or composer', () => {
+    const { calls, key, document } = createClient();
+    const focusOn = (ids: string[]) => ({
+      closest: (selector: string) =>
+        selector.split(',').map(part => part.trim()).some(part => ids.includes(part)) ? {} : null,
+    });
+
+    document.activeElement = focusOn(['#messages']);
+    expect(key('KeyJ')).toMatchObject({ defaultPrevented: true, stopped: true });
+    expect(key('KeyK')).toMatchObject({ defaultPrevented: true, stopped: true });
+    expect(calls).toEqual(['card:1', 'card:-1']);
+
+    document.activeElement = focusOn(['#composer']);
+    expect(key('KeyJ').defaultPrevented).toBe(true);
+    expect(key('KeyK').defaultPrevented).toBe(true);
+    expect(calls).toEqual(['card:1', 'card:-1', 'card:1', 'card:-1']);
+
+    document.activeElement = focusOn([]);
+    expect(key('KeyJ').defaultPrevented).toBe(false);
+    expect(key('KeyK').defaultPrevented).toBe(false);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('scrolls one line with J and K only while the message panel itself is focused', () => {
+    const { calls, key, document } = createClient();
+    const focusOn = (ids: string[]) => ({
+      closest: (selector: string) =>
+        selector.split(',').map(part => part.trim()).some(part => ids.includes(part)) ? {} : null,
+    });
+
+    document.activeElement = focusOn(['#messages']);
+    const down = key('KeyJ', { altKey: false, key: 'j' });
+    const up = key('KeyK', { altKey: false, key: 'k' });
+    expect(down).toMatchObject({ defaultPrevented: true, stopped: true });
+    expect(up).toMatchObject({ defaultPrevented: true, stopped: true });
+    expect(calls).toEqual(['line:1', 'line:-1']);
+
+    expect(key('KeyJ', { altKey: false, key: 'j', repeat: true }).defaultPrevented).toBe(true);
+    expect(calls).toEqual(['line:1', 'line:-1', 'line:1']);
+
+    document.activeElement = focusOn(['#composer']);
+    expect(key('KeyJ', { altKey: false, key: 'j' }).defaultPrevented).toBe(false);
+    expect(key('KeyK', { altKey: false, key: 'k' }).defaultPrevented).toBe(false);
+
+    document.activeElement = focusOn(['#messages']);
+    const editable = { closest: (selector: string) => selector.startsWith('input') ? {} : null };
+    expect(key('KeyJ', { altKey: false, key: 'j', target: editable }).defaultPrevented).toBe(false);
+    expect(key('KeyJ', { altKey: false, key: 'j', ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(calls).toEqual(['line:1', 'line:-1', 'line:1']);
   });
 });

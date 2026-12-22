@@ -48,18 +48,19 @@
 | 时间 | 只用 `_meta["vac/agentMap"]` 的 epoch 毫秒；缺就不发明（UI 显示 "—"）。running 的 elapsed 由客户端每 1s 从 `startedAt` 重算 |
 | 客户端 | `html/client/agentMap.ts`：徽标 + 面板；关闭时不渲染、不读布局；Escape / 点外面 / 再点徽标关闭；详情与 Stop 全部 `textContent`（无 innerHTML）。徽标是 `#configPickers` 里的非 `.picker` 子节点，`composer.renderPickers` 重建选择器时保留它并插回 **model picker 右侧**（2026-11-10）。**2026-12-16**：徽标与底栏 picker 共用 pill 规格（`agent` 图标 + 总数文案，单数 `1 Agent`；`running > 0` 加 `.running` 高亮图标），`title` 写 `<total> agent(s) · <running> running`。徽标点击必须 `stopPropagation`：`openPanel → renderBadge` 会重建图标/标签子节点，命中子节点的 click 冒泡到 document 时 target 已脱离 `btn`，点外关闭检查会误判并把刚打开的面板关掉。**运行态并入会话摘要**：`AgentMapStore.runningCount` 计入 `isSessionRunning`，`pushAgentMap` 后 `refreshSessions()`，`SessionSummary.subagentsRunning` 驱动标签 tooltip |
 
-### 5.58 右侧栏的 Details 模式（2026-11-09）
+### 5.58 右侧栏三模式：Outline / Details / Files（2026-11-09；2026-12-22 扩展 Files / Details 列表 / 模式菜单）
 
-右栏 `#outlineSidebar` 有两种内容模式：Outline（既有 Messages/Cards 大纲）与 Details（单张工具卡的完整副本）。头部是 `[Outline][Details]` 分段控件，✕ 仍是关栏。
+右栏 `#outlineSidebar` 有三种内容模式：Outline（Messages/Cards 大纲）、Details（卡片检视与 Pin 列表）、Files（当前所选目录的懒加载文件树）。旧的 `[Outline][Details]` 分段 tab 与 Outline 的 Pin to right side / dropdown 形态已移除；所有模式统一为右侧常驻栏，由按会话记录的开/关状态驱动（点击标题栏按钮开关，右键菜单切换模式）。模式由标题栏功能按钮 `#outlineBtn` 控制——按钮显示当前模式图标并带贴近图标的右下角三角标记，右键弹菜单并提供带图标的 Outline / Details / Files 三项，选中后按钮图标同步切换；栏头只保留模式标题与 ✕ 关栏。
 
 | 关注点 | 规则 |
 |---|---|
-| 入口 | 工具卡头的 `.tool-open-detail`（真 `<button>`，在 `.tool-head-row` 里与 `.tool-head` 并列——head 本身是 button，嵌套按钮非法）+ 右键记录的 "Open in details"；两者都调 `NS.detailPane.open(entryId)`。Phase 1 只支持 tool 记录且必须已有视图模型 |
-| 渲染 | **再渲染一份**，不搬 DOM。`detailPane.ts` 用 `NS.toolCallView.render(tool, entryId, { slotPrefix: 'detail:' })`；`toolUpdate` → `detailPane.onEntryUpdated` 用同一视图模型 `update()`。内联卡不折叠、不搬正文；详情副本首次渲染展开自己的 body（独立的展开/滚动状态） |
+| 入口 | 工具卡头的 `.tool-open-detail`（真 `<button>`，在 `.tool-head-row` 里与 `.tool-head` 并列——head 本身是 button，嵌套按钮非法）+ 消息面板右键记录的 "Open in details"（所有记录类型都提供）；两者都调 `NS.detailPane.open(entryId)`，`openRail()` 强制切到 Details 模式（即便当前是 Files/Outline） |
+| 渲染 | **再渲染一份**，不搬 DOM。工具卡用 `NS.toolCallView.render(tool, entryId, { slotPrefix: 'detail:' })`；其他记录用 `transcriptView.renderCopy(entryId, { slotPrefix: 'detail:' })`（assistant/thought 使用独立 copy id 隔离流式 tail）；`append`/`revise`/`toolUpdate`/`markdownRendered` 触发 `detailPane.onEntryUpdated` 更新对应副本。内联卡不折叠、不搬正文；详情副本首次渲染展开自己的 body（独立的展开/滚动状态） |
 | markdown 双宿主 | `toolCallView.mdPending[key]` 的宿主是**数组**；key 只由文本 + Read 上下文决定（不再含 slot），同一段文本只发一次请求，回填应用到所有仍连接的宿主。`mdActive` 仍按 slot 记，某个 slot 换文本只摘掉它自己的宿主 |
-| 会话记忆 | 按会话记 `entryId`（客户端 `vscode.setState`）。焦点切换 / hydrate 后该条仍在就恢复详情，否则空态；transcript reset、会话关闭或条目消失时清空。Esc 只在 Details 模式且无 popover/抽屉/输入焦点/IME 合成时生效：回到 Outline 并聚焦记录区 |
-| 宽度 | 大纲宽度仍归宿主 `uiPrefs`；详情宽度客户端本地持久化（`detailPaneWidth`），首次进入默认 `max(大纲宽度, 420px)`。`outline.ts` 用 width-owner 区分，拖动只写当前所有者；`setPane` / `openRail` / `getWidth` / `setDetailWidth` 是详情控制器用的最小 API |
-| 样式 | 卡片全局类照常生效；详情容器补父卡缩进的等价规则，并取消卡内限高（右栏只留一条纵向滚动）。窄至 320px 不产生横向溢出 |
+| Pin 与临时激活 | 每张 Details 卡片头部有 Pin 按钮：未 Pin 点击后加入 `pinnedBySession` 列表（新 Pin 插入最前 = 按 Pin 时间倒序），已 Pin 显示 Unpin，点击取消 Pin 并从 Details 移除。`Open in details` 激活的卡片是临时卡片：未 Pin 时显示在最上并加高亮框（`.detail-card.current`）；若已 Pin，则原地高亮该 Pin 卡、不改变 Pin 列表顺序。按会话记 `activeBySession` / `pinnedBySession`（客户端 `vscode.setState`）。Esc 只在 Details 模式且无 popover/抽屉/输入焦点/IME 合成时生效：回到 Outline 并聚焦记录区 |
+| 宽度 | Outline 宽度仍归宿主 `uiPrefs`（`outlineWidthLocal` 本地兜底）；Details 宽度客户端本地持久化（`detailPaneWidth`，默认 `max(大纲宽度, 420px)`）；Files 宽度独立本地持久化（`filesPaneWidth`，默认 `max(大纲宽度, 280px)`）。`outline.ts` 用 width-owner 区分，拖动只写当前模式自己的宽度；`setPane` / `openRail` / `getWidth` / `setDetailWidth` / `setFilesWidth` 是模式控制器用的最小 API |
+| Files 文件树 | `filesPane.ts` 取 `NS.tabs.currentCwd()` 作为当前所选目录（会话 cwd / 草稿 cwd / 默认目录），按目录懒加载：进入 Files 或展开文件夹时向宿主发 `listFiles { path, requestId }`，宿主 `ChatPanelHost.handleListFiles` 用 `vscode.workspace.fs.readDirectory` 只列一层（目录在前、按名字排序），定向回 `filesListed { path, requestId, entries, error? }`；切换目录清空旧树，标题栏刷新按钮强制重取。文件单击发 `openFile` 在 IDE 打开；右键菜单提供 Open（文件）、Add Reference（草稿走本地附件 / 会话走 `attachPath`）、Open Containing Folder / Reveal in File Explorer（`openDirectory` → `revealFileInOS`）、Copy Path |
+| 样式 | 卡片全局类照常生效；详情容器补父卡缩进的等价规则，并取消卡内限高（右栏只留一条纵向滚动）。每张 `.detail-card` 受 `--vac-detail-card-max-h` 限制最大高度（设置项 `panel.detailCardMaxHeight`，默认 600px、0 = 不限），超出在卡片内部滚动、卡头固定。窄至 320px 不产生横向溢出 |
 
 ### 5.13–5.15 已拆出：会话目录与重开路径
 

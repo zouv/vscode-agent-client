@@ -14,6 +14,14 @@ export interface PersistedSessionEntry {
    * `session/list`, so without this cache a reopened session lost its extra roots.
    */
   additionalDirectories?: string[];
+  /**
+   * [CUSTOM- Last selected values of the session's config options (model / mode /
+   * effort / toggles), keyed by option id. Restored after `session/load` or
+   * `session/resume`: Claude Code gives the user's global `settings.json` `model`
+   * priority over the transcript's resumed model, so without this a reopened
+   * session reverts to the default model.
+   */
+  configValues?: Record<string, string | boolean>;
 }
 
 interface PersistedShape {
@@ -170,6 +178,46 @@ export class SessionHistoryStore {
     this.persist();
   }
 
+  /** Last selected config values for a session, if any were recorded. */
+  getConfigValues(agentName: string, sessionId: string): Record<string, string | boolean> | undefined {
+    const values = this.get(agentName, sessionId)?.configValues;
+    return values ? { ...values } : undefined;
+  }
+
+  /** Persist the session's selected config values; no-op without a cached entry. */
+  setConfigValues(
+    agentName: string,
+    sessionId: string,
+    values: Record<string, string | boolean>,
+  ): boolean {
+    const entry = this.get(agentName, sessionId);
+    if (!entry) { return false; }
+    const clean: Record<string, string | boolean> = {};
+    for (const [id, value] of Object.entries(values)) {
+      if (!id || (typeof value !== 'string' && typeof value !== 'boolean')) { continue; }
+      clean[id] = value;
+    }
+    if (Object.keys(clean).length === 0) { return false; }
+    const previous = entry.configValues;
+    if (previous && sameConfigValues(previous, clean)) { return false; }
+    entry.configValues = clean;
+    this.persist();
+    return true;
+  }
+
+  /** Move a session cache entry to another connection name (live provider switch). */
+  reassignAgent(oldAgentName: string, newAgentName: string, sessionId: string): boolean {
+    if (!oldAgentName || !newAgentName || oldAgentName === newAgentName) { return false; }
+    const oldKey = keyOf(oldAgentName, sessionId);
+    const entry = this.entries.get(oldKey);
+    if (!entry) { return false; }
+    this.entries.delete(oldKey);
+    entry.agentName = newAgentName;
+    this.entries.set(keyOf(newAgentName, sessionId), entry);
+    this.persist();
+    return true;
+  }
+
   /** Copy the (deduplicated, non-empty) directories; returns whether anything changed. */
   private mergeAdditionalDirectories(
     entry: PersistedSessionEntry,
@@ -257,4 +305,14 @@ export class SessionHistoryStore {
   dispose(): void {
     this._onDidChange.dispose();
   }
+}
+
+function sameConfigValues(
+  left: Record<string, string | boolean>,
+  right: Record<string, string | boolean>,
+): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) { return false; }
+  return leftKeys.every(key => Object.prototype.hasOwnProperty.call(right, key) && left[key] === right[key]);
 }

@@ -66,6 +66,27 @@ export class SessionStore {
     return session;
   }
 
+  /** Move a live session to another agent connection, preserving focus and order. */
+  reassign(sessionId: string, agentName: string, agentId: string): SessionInfo | undefined {
+    const session = this.sessions.get(sessionId);
+    if (!session) { return undefined; }
+    if (session.agentName === agentName && session.agentId === agentId) { return session; }
+    const previous = this.byAgent.get(session.agentName);
+    if (previous) {
+      previous.delete(sessionId);
+      if (previous.size === 0) { this.byAgent.delete(session.agentName); }
+    }
+    session.agentName = agentName;
+    session.agentId = agentId;
+    let ids = this.byAgent.get(agentName);
+    if (!ids) {
+      ids = new Set();
+      this.byAgent.set(agentName, ids);
+    }
+    ids.add(sessionId);
+    return session;
+  }
+
   get focusedId(): string | null {
     return this.focused;
   }

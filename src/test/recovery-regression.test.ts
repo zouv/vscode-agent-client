@@ -21,6 +21,8 @@ class RecoveryAgents extends AgentManager {
 class RecoveryConnections extends ConnectionManager {
   readonly live = new Map<string, ConnectionInfo>();
   readonly calls: string[] = [];
+  readonly configCalls: Array<{ sessionId: string; configId: string; value: unknown; type?: string }> = [];
+  configOptions: Array<{ id: string; category?: string; type?: string; currentValue?: unknown; options?: unknown[] }> = [];
   onResume: () => Promise<unknown> = async () => ({});
   failConnect = false;
   override async connect(id: string): Promise<ConnectionInfo> {
@@ -28,7 +30,17 @@ class RecoveryConnections extends ConnectionManager {
     const conn = {
       agentId: id,
       initResponse: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } },
-      connection: { resumeSession: async (params: { sessionId: string }) => { this.calls.push(params.sessionId); return this.onResume(); } },
+      connection: {
+        resumeSession: async (params: { sessionId: string }) => { this.calls.push(params.sessionId); return this.onResume(); },
+        setSessionConfigOption: async (params: { sessionId: string; configId: string; value: unknown; type?: string }) => {
+          this.configCalls.push(params);
+          const current = this.configOptions.map(option => option.id === params.configId
+            ? { ...option, currentValue: params.type === 'boolean' ? params.value === true : params.value }
+            : option);
+          this.configOptions = current;
+          return { configOptions: current };
+        },
+      },
     } as unknown as ConnectionInfo;
     this.live.set(id, conn); return conn;
   }
@@ -64,6 +76,29 @@ suite('connection recovery regression', () => {
       assert.strictEqual(closed, 0); assert.deepStrictEqual(env.connections.calls, ['retained']);
       assert.strictEqual(env.updates.accepts('retained', 'recovery-1'), false);
       assert.strictEqual(env.updates.accepts('retained', 'recovery-2'), true);
+    } finally { env.close(); }
+  });
+  test('recovery restores the model/config choices overwritten by the resume response', async () => {
+    const env = await setup();
+    const choices = (model: string) => [
+      { id: 'model', category: 'model', type: 'select', currentValue: model, options: [
+        { value: 'sonnet', name: 'Sonnet' }, { value: 'deepseek-v4.1-flash', name: 'DeepSeek' },
+      ] },
+    ];
+    env.session.configOptions = choices('deepseek-v4.1-flash') as never;
+    env.connections.configOptions = choices('sonnet');
+    env.connections.onResume = async () => ({ configOptions: env.connections.configOptions });
+    try {
+      const done = event(env.manager, 'agent-recovered');
+      env.crash();
+      await done;
+      assert.deepStrictEqual(env.connections.configCalls, [
+        { sessionId: 'retained', configId: 'model', value: 'deepseek-v4.1-flash' },
+      ]);
+      const options = env.session.configOptions as unknown as
+        Array<{ id: string; currentValue?: unknown }> | null;
+      const model = options?.find(option => option.id === 'model');
+      assert.strictEqual(model?.currentValue, 'deepseek-v4.1-flash');
     } finally { env.close(); }
   });
   test('authentication failure stops once and keeps tabs for explicit reconnect', async () => {

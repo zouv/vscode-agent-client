@@ -18,6 +18,11 @@ describe('shortcut canonicalization', () => {
     expect(canonicalizeShortcut('Alt+PageDown')).toEqual({ ok: true, value: 'Alt+PageDown' });
   });
 
+  it('defaults Alt+J and Alt+K to next and previous user or Agent message', () => {
+    expect(DEFAULT_SHORTCUTS.nextCard).toBe('Alt+KeyJ');
+    expect(DEFAULT_SHORTCUTS.previousCard).toBe('Alt+KeyK');
+  });
+
   it('accepts modifier aliases but still emits one canonical spelling', () => {
     expect(canonicalizeShortcut('control+option+cmd+KeyZ'))
       .toEqual({ ok: true, value: 'Ctrl+Alt+Meta+KeyZ' });
@@ -63,6 +68,8 @@ describe('shortcut map normalization', () => {
       scrollTop: 'Alt+Shift+KeyA',
       scrollBottom: DEFAULT_SHORTCUTS.scrollBottom,
       focusInput: DEFAULT_SHORTCUTS.focusInput,
+      previousCard: DEFAULT_SHORTCUTS.previousCard,
+      nextCard: DEFAULT_SHORTCUTS.nextCard,
       previousSession: null,
       nextSession: DEFAULT_SHORTCUTS.nextSession,
       closeSession: DEFAULT_SHORTCUTS.closeSession,
@@ -77,6 +84,8 @@ describe('shortcut map normalization', () => {
       scrollTop: 'Alt+KeyE',
       scrollBottom: null,
       focusInput: DEFAULT_SHORTCUTS.focusInput,
+      previousCard: DEFAULT_SHORTCUTS.previousCard,
+      nextCard: DEFAULT_SHORTCUTS.nextCard,
       previousSession: DEFAULT_SHORTCUTS.previousSession,
       nextSession: DEFAULT_SHORTCUTS.nextSession,
       closeSession: DEFAULT_SHORTCUTS.closeSession,

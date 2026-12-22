@@ -232,6 +232,50 @@ export const contextMenuClient = `
         }
       ];
     }
+    // [CUSTOM- 右侧边栏功能按钮的右键模式菜单（Outline / Details / Files）。
+    var railBtn = target && target.closest ? target.closest('[data-rail-menu]') : null;
+    if (railBtn) {
+      return NS.outline && NS.outline.railMenuItems ? NS.outline.railMenuItems() : [];
+    }
+    // [CUSTOM- Files 文件树节点右键：打开 / 添加引用 / 打开所在目录 / 复制路径。
+    var treeRow = target && target.closest ? target.closest('.filetree-row') : null;
+    if (treeRow) {
+      var treePath = treeRow.getAttribute('data-tree-path') || '';
+      var treeKind = treeRow.getAttribute('data-tree-kind') || 'file';
+      if (!treePath) { return []; }
+      var treeItems = [];
+      if (treeKind === 'file') {
+        treeItems.push({
+          label: 'Open',
+          icon: 'file',
+          run: function () {
+            var message = { type: 'openFile', path: treePath };
+            if (NS.bridge.postForSession) { NS.bridge.postForSession(message); }
+            else { NS.bridge.post(message); }
+          }
+        });
+      }
+      treeItems.push({
+        label: 'Add Reference',
+        icon: 'document',
+        run: function () {
+          if (NS.composer && NS.composer.addReference) {
+            NS.composer.addReference(treePath, treeKind === 'directory' ? 'folder' : 'file');
+          }
+        }
+      });
+      treeItems.push({
+        label: treeKind === 'directory' ? 'Reveal in File Explorer' : 'Open Containing Folder',
+        icon: 'folder',
+        run: function () { NS.bridge.post({ type: 'openDirectory', path: treePath }); }
+      });
+      treeItems.push({
+        label: 'Copy Path',
+        icon: 'file',
+        run: function () { copy(treePath); }
+      });
+      return treeItems;
+    }
     // 三个上下文专属格。它们**必须**排在通用清单之前：
     // 这几处右键时通常没有选区，通用的 'Copy selection' 只会灰着（"有个 Copy 但点不动"——用户报的
     // 就是它），而用户要的拷贝内容与"选区"根本不是一回事：
@@ -306,14 +350,18 @@ export const contextMenuClient = `
           tabItems.push({ separator: true });
           // [CUSTOM- 2026-11-12 用户要求：在**当前 tab 右侧**开一个 New Session，
           // 使用默认目录。草稿是客户端本地的页签，不经过宿主建会话。
+          // [CUSTOM- 2026-12-22] 源 tab 在分组里时，新草稿也并入同一分组。
           tabItems.push({
             label: 'New Session to the Right',
             run: function () {
               if (!NS.draft || !NS.draft.start) { return; }
               var draft = NS.draft.start();
               var anchor = tab.getAttribute('data-session-id');
+              var groupInfo = anchor && NS.tabs && NS.tabs.groupInfoForSession
+                ? NS.tabs.groupInfoForSession(anchor) : null;
               if (draft && anchor && NS.tabs && NS.tabs.placeDraftAfter) {
-                NS.tabs.placeDraftAfter(draft.draftId, anchor);
+                NS.tabs.placeDraftAfter(draft.draftId, anchor,
+                  groupInfo && groupInfo.groupId ? groupInfo.groupId : undefined);
               }
             }
           });
@@ -329,8 +377,11 @@ export const contextMenuClient = `
               var agentName = tab.getAttribute('data-agent') || undefined;
               var draft = NS.draft.start(cwd, agentName);
               var anchor = tab.getAttribute('data-session-id');
+              var groupInfo = anchor && NS.tabs && NS.tabs.groupInfoForSession
+                ? NS.tabs.groupInfoForSession(anchor) : null;
               if (draft && anchor && NS.tabs && NS.tabs.placeDraftAfter) {
-                NS.tabs.placeDraftAfter(draft.draftId, anchor);
+                NS.tabs.placeDraftAfter(draft.draftId, anchor,
+                  groupInfo && groupInfo.groupId ? groupInfo.groupId : undefined);
               }
             }
           });
@@ -339,7 +390,12 @@ export const contextMenuClient = `
           tabItems.push({
             label: 'Duplicate',
             run: function () {
-              NS.bridge.postForSession({ type: 'duplicateSession', sessionId: tab.getAttribute('data-session-id') });
+              var sourceId = tab.getAttribute('data-session-id');
+              var groupInfo = NS.tabs && NS.tabs.groupInfoForSession
+                ? NS.tabs.groupInfoForSession(sourceId) : null;
+              var payload = { type: 'duplicateSession', sessionId: sourceId };
+              if (groupInfo && groupInfo.groupId) { payload.groupId = groupInfo.groupId; }
+              NS.bridge.postForSession(payload);
             }
           });
           // [CUSTOM- 2026-12-03 分组（群组模式）：一级菜单「Group」，新建/移动在二级。
@@ -489,10 +545,8 @@ export const contextMenuClient = `
     var forkEntry = forkId && NS.transcriptView && NS.transcriptView.entry
       ? NS.transcriptView.entry(forkId) : null;
 
-    // [CUSTOM- 详情栏（右栏 Details）：只有**记录里的工具卡**能打开，
-    // 且必须已经有视图模型（空壳卡没有内容可看）。入口与卡头上的 ⤢ 是同一个控制器。
-    if (forkEntry && forkEntry.kind === 'tool' && forkEntry.toolView
-      && NS.detailPane) {
+    // [CUSTOM- 详情栏（右栏 Details）：所有记录类型都可打开；入口与工具卡头上的 ⤢ 是同一个控制器。
+    if (forkEntry && NS.detailPane) {
       items.push({
         label: 'Open in details',
         run: function () { NS.detailPane.open(forkId); }
@@ -590,6 +644,10 @@ export const contextMenuClient = `
       var swatch = NS.dom.el('span', 'ctx-swatch');
       if (swatch.style) { swatch.style.background = item.swatch; }
       btn.appendChild(swatch);
+    }
+    if (item.icon && NS.icons && NS.icons.icon) {
+      var menuIcon = NS.icons.icon(item.icon, 'ctx-item-icon');
+      if (menuIcon) { btn.appendChild(menuIcon); }
     }
     btn.appendChild(NS.dom.el('span', 'ctx-item-label', item.label));
     if (hasChildren) {

@@ -87,6 +87,8 @@ export const composerClient = `
     // [CUSTOM- 子代理模型选择器（Claude 支持独立子代理模型；其余 agent 不显示）。
     subagentModelsSupported: false,
     subagentModel: null,
+    // [CUSTOM- 当前 agent 是否支持会话中途切换提供商（来自 meta）；false = 走新建会话确认流程。
+    liveProviderSwitch: false,
     attachments: [],
     slashIndex: 0,
     slashMatches: [],
@@ -1729,8 +1731,9 @@ export const composerClient = `
   }
 
   /**
-   * [CUSTOM- 换提供商的菜单项（2026-12-07）：与 menuItem 同形，但点击后**先弹二次确认**
-   * （新开会话是重操作），确认后才发 continueSessionWithProvider。
+   * [CUSTOM- 换提供商的菜单项（2026-12-07）：与 menuItem 同形。
+   * 支持 liveProviderSwitch 的 agent 直接发 switchProviderModel 原地切换；
+   * 不支持的 agent 先弹二次确认（新开会话是重操作），确认后才发 continueSessionWithProvider。
    */
   function switchProviderItem(menu, option, value, label, description, target) {
     var item = NS.dom.el('button', 'picker-item', '');
@@ -1755,6 +1758,17 @@ export const composerClient = `
       var modelId = target ? target.modelId : (hit ? hit.model.modelId : null);
       var providerId = target ? target.providerId : (hit ? hit.provider.id : null);
       var switchLabel = (target || hit) && label ? providerName + ' · ' + label : providerName;
+      // [CUSTOM- 2026-12-22] Claude 支持在同一会话内换提供商（重新 resume 到目标路由），
+      // 直接切换；Codex 等不支持的能力仍走“新建会话”确认框。
+      if (state.liveProviderSwitch) {
+        NS.bridge.post({
+          type: 'switchProviderModel',
+          sessionId: state.sessionId,
+          providerId: providerId || undefined,
+          modelId: modelId || undefined,
+        });
+        return;
+      }
       if (NS.popover && NS.popover.confirm) {
         NS.popover.confirm({
           title: 'Switch model provider',
@@ -2112,6 +2126,23 @@ export const composerClient = `
     NS.bridge.post({ type: 'attachPath', sessionId: state.sessionId, paths: [file.path], meta: [meta] });
   }
 
+  /** [CUSTOM- 文件树右键「Add Reference」：草稿本地攒，会话页走 attachPath。 */
+  function addPathReference(path, kind) {
+    var value = typeof path === 'string' ? path : '';
+    if (!value) { return false; }
+    var isFolder = kind === 'folder';
+    var name = basenameOf(value);
+    var meta = { name: name };
+    if (isFolder) { meta.kind = 'folder'; }
+    if (state.draft) {
+      addDraftPaths([value], [meta], undefined, isFolder ? 'folder' : undefined);
+      return true;
+    }
+    if (!state.sessionId) { return false; }
+    NS.bridge.post({ type: 'attachPath', sessionId: state.sessionId, paths: [value], meta: [meta] });
+    return true;
+  }
+
   /** 宿主推来的「编辑器当前文件」变了（含选区行区间；null = 没有打开的文件）。 */
   function setActiveFile(file) {
     activeFile = file && file.path ? file : null;
@@ -2218,6 +2249,7 @@ export const composerClient = `
     state.defaultCustomModels = [];
     state.agentDefaultModels = [];
     state.subagentModelsSupported = false;
+    state.liveProviderSwitch = false;
     state.subagentModel = draft && draft.subagentModel ? String(draft.subagentModel) : null;
     state.running = false;
     state.loading = false;
@@ -2515,6 +2547,7 @@ export const composerClient = `
       state.subagentModelsSupported = meta.subagentModelsSupported === true;
       state.subagentModel = typeof meta.subagentModel === 'string' && meta.subagentModel
         ? meta.subagentModel : null;
+      state.liveProviderSwitch = meta.liveProviderSwitch === true;
     } else {
       state.commands = [];
       state.configOptions = [];
@@ -2529,6 +2562,7 @@ export const composerClient = `
       state.messageFork = false;
       state.subagentModelsSupported = false;
       state.subagentModel = null;
+      state.liveProviderSwitch = false;
     }
     // [CUSTOM- 已有会话：额外根目录只读（创建后锁死不可改）。
     state.addDirectoriesReadonly = true;
@@ -2578,6 +2612,7 @@ export const composerClient = `
     state.subagentModelsSupported = meta.subagentModelsSupported === true;
     state.subagentModel = typeof meta.subagentModel === 'string' && meta.subagentModel
       ? meta.subagentModel : null;
+    state.liveProviderSwitch = meta.liveProviderSwitch === true;
     renderPickers();
     renderContext(meta.usage);
     refreshControls();
@@ -2739,6 +2774,7 @@ export const composerClient = `
     canForkAtMessage: canForkAtMessage,
     hasCommand: hasCommand,
     setAttachments: setAttachments,
+    addReference: addPathReference,
     rememberImage: rememberImage,
     setLoading: setLoading,
     appendQuote: appendQuote,

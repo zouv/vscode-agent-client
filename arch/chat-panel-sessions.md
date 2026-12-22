@@ -232,10 +232,11 @@ ACP 没有"改会话 cwd"的请求——cwd 只在 `session/new` / `session/load
 
 **首条消息发出后的落点（`tabs.adoptDraftPosition`，2026-11-16 / 2026-12-05 修订）**：草稿在被 `draftResolved`
 移除之前，先用它**在渲染出来的条带里的位置**给新会话占位 —— `visualOrderAroundDraft` 读 `layoutSlots()` 的
-DOM 顺序（分组段按成员展开），邻居只取非草稿 tab，然后同时写 `tabOrder` 与 `tabGroups.layout`
+DOM 顺序（分组段按成员展开，含组内草稿），邻居只取非草稿 tab，然后同时写 `tabOrder` 与 `tabGroups.layout`
 （`tokenForTabId` 把分组成员映射回组 token）。**不要退回用 `tabModels()` 算邻居**：分组页签上线后
 逻辑顺序与视觉顺序可能不一致（分组段可以夹在两个未分组页签之间，`tabOrder` 也可能还留着已关闭的 id），
 按逻辑顺序算会把新页签放到用户没看见的位置。条带尚未渲染草稿时退回 `tabModels()`。
+**2026-12-22**：组内草稿（`draftGroup[draftId]`）解析时直接写 `tabGroups.assignments[sessionId] = groupId`，不追加独立 `tab:<sessionId>` token；组内位置由 `tabOrder` 与 `tabGroups.layout` 的组 token 共同决定。
 真机诊断：`[vac] draft adopt <draftId> -> <sessionId> at=… left=… right=… next=…`。
 
 **验收**：客户端桩 8 条（卡片提问态与退场规则、两个按钮 + 勾选把回答交给 boot、New session 开草稿

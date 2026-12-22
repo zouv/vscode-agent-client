@@ -11,6 +11,23 @@
 
 ---
 
+## [1.24.0] - 2026-12-22
+
+### 新增
+- **会话界面键盘导航快捷键**：消息面板或输入框聚焦时，`Alt+J` / `Alt+K` 定位到下一个 / 上一个用户消息或 Agent 消息卡片（与大纲 Messages 一致）；仅在消息面板聚焦且未在输入控件中时，`J` / `K` 向下 / 向上滚动一行。`Alt+J` / `Alt+K` 可在设置 → Shortcuts 中重新绑定或禁用。
+- **New Session 页签支持拖入分组**：草稿页签可拖进分组并在组内显示，发送首条消息创建会话后保留同组归属；也可拖出分组回到未分组区。
+- **分组内右键新建自动并入同组**：在分组内页签上右键 **New Session to the Right** / **New Session in This Folder** / **Duplicate** 时，新建的草稿或复制出的会话自动加入源页签所在分组。
+- **Claude 支持会话中途切换提供商**：模型菜单选其它提供商（含切回 Agent default）时按 agent 能力判断——Claude 在原会话上重新 resume 到目标提供商路由，不新建会话、不丢上下文；Codex 等不支持的 agent 继续走“新建会话 + 复制上下文”确认流程。
+- **右侧边栏模式菜单与 Files 文件树**：标题栏右侧边栏功能按钮显示当前模式图标并带贴近图标的右下角三角标记，左键开关当前模式、右键菜单可切换 **Outline / Details / Files**（菜单项与按钮均带对应图标）；移除栏内旧 Outline / Details 分段 tab 与 Outline 的 Pin to right side/dropdown 形态，所有模式统一为右侧常驻栏；从消息面板触发 **Open in details** 自动切到 Details 模式；Files 模式按当前会话/草稿所选目录懒加载文件树（目录优先、可展开、可刷新），单击文件在 IDE 打开，右键支持 Open / Add Reference（添加到输入框引用）/ Open Containing Folder / Copy Path；Outline / Details / Files 三种模式分别保存面板宽度。
+- **Details 支持所有卡片与 Pin 列表**：消息面板所有记录类型都可通过 **Open in details** 检视；Details 卡片头提供 **Pin / Unpin**，Pin 的卡片按 Pin 时间倒序排列、按会话持久化；Open in details 临时激活的未 Pin 卡片显示在最上并带高亮框，已 Pin 的卡片原地高亮不改变顺序，取消 Pin 即从 Details 移除。
+- **Details 卡片最大高度设置**：设置 → Appearance 新增 **Details card max height (px)**（默认 600，0 = 不限），超长卡片在卡片内部滚动、卡头固定。
+
+### 修复
+- **恢复会话后模型被重置为全局默认 sonnet / 配置项丢失**：按会话持久化最近一次模型、模式、Effort 与开关，`session/load`、`session/resume` 及自动重连后重新应用，避免 Claude 适配器用用户 `~/.claude/settings.json` 的 `model` 覆盖会话已选模型；同会话切换提供商时也迁移并恢复这些配置。
+- **Claude 会话中途切换提供商报“Session id is already owned by another agent connection.”**：切换提供商在同会话 `session/resume` 前把该 sessionId 的连接归属从旧连接迁移到目标连接（失败回滚），目标连接的更新/请求不再被归属校验拦截。
+
+---
+
 ## [1.23.3] - 2026-12-17
 
 ### 修复
@@ -1000,7 +1017,7 @@
 
 ---
 
-[未发布]: ./CHANGELOG.md
+[1.24.0]: ./CHANGELOG.md
 [1.0.4]: ./CHANGELOG.md
 [1.0.3]: ./CHANGELOG.md
 [1.0.2]: ./CHANGELOG.md

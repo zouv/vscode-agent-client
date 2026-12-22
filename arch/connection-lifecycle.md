@@ -45,7 +45,7 @@
 ## 隔离与工具回收（ARCHITECTURE §3.4 的细节）
 
 - disconnect 先取消握手/自动恢复，再移除会话并结算两桥；意外退出仅对 resume-capable agent 有界恢复，保留 tab/草稿、不重发 prompt。
-- SessionUpdateHandler 的 sourceAgentId ownership 覆盖早到更新；releaseAgent 清归属且拒绝旧连接晚到数据。SessionStore、openExisting/load/resume 遇跨 agent 同 sessionId 明确拒绝，不静默覆盖（尚未改复合键）。
+- SessionUpdateHandler 的 sourceAgentId ownership 覆盖早到更新；releaseAgent 清归属且拒绝旧连接晚到数据；同会话切换提供商（`SessionManager.switchProvider`）在 `session/resume` 前用 `transfer` 把归属从旧连接迁到目标连接（失败回滚），防止新连接的更新被挡或 `claim` 抛“已归属另一连接”。SessionStore、openExisting/load/resume 遇跨 agent 同 sessionId 明确拒绝，不静默覆盖（尚未改复合键）。
 - TranscriptStore 的 onRemove 在条目限长、会话 LRU、drop/dropAgent 时通知 host；host 只回收已经没有可见引用的 toolCallId 及 entry-id 索引，重复引用保留。
 - ToolInvocationStore 的单次消息 JSON 有 128K 字符预算（深度 10、2048 节点、集合 128 项、单字符串 32K）；保留身份字段与显式集合替换语义，contentBlocks 拒绝必需字段缺失的块。活跃会话仍豁免 LRU；agent terminal 的 ID 数量还不是硬上限。
 - 轮次结束（`finalizeTurn`）与 `session-load-end` 都会 `ToolInvocationStore.finalizeOpen` 给没有终态的通告盖上 `endedAt`：被取消/中断的 Task 区间不再一直开到 `now`，因而不会把之后所有工具调用吞进它的嵌套窗口。

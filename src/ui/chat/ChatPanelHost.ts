@@ -38,6 +38,7 @@ import type {
   ContextUsageParts,
   ExtToChat,
   ExtToChatMessage,
+  FileTreeEntry,
   MarkdownRendered,
   RenderMarkdownItem,
   ModelListSync,
@@ -184,7 +185,7 @@ const SCOPED_UI_PREF_KEYS = [
 const MAIN_SCOPED_UI_PREF_KEYS = [...SCOPED_UI_PREF_KEYS, 'tabOrder', 'tabGroups'] as const;
 const GLOBAL_UI_PREF_KEYS = [
   'autoExpandKinds', 'autoExpandToolHeight', 'autoExpandThoughtHeight',
-  'flatTools', 'findAllCards', 'composerMaxWidth', 'inputMaxHeight', 'userMessageMaxHeight', 'sendKey',
+  'flatTools', 'findAllCards', 'composerMaxWidth', 'inputMaxHeight', 'userMessageMaxHeight', 'detailCardMaxHeight', 'sendKey',
   'defaultModelByAgent', 'defaultEffortByAgent', 'recentDirectoryLimit', 'historyDisplayLimit',
   'historyWidth',
   'markdownStyle',
@@ -238,6 +239,7 @@ function defaultPanelUiPrefs(): UiPrefs {
     composerMaxWidth: 720,
     inputMaxHeight: 320,
     userMessageMaxHeight: 360,
+    detailCardMaxHeight: 600,
     sendKey: 'enter',
     defaultModelByAgent: {},
     defaultEffortByAgent: {},
@@ -345,9 +347,9 @@ const SIDE_MESSAGE_TYPES = new Set([
   'ready', 'sendPrompt', 'cancelTurn', 'cancelSubagent',
   'requestAgentMap', 'stopAgent',
   'permissionAnswer', 'elicitationAnswer', 'renderMarkdown',
-  'copy', 'clientLog', 'openLink', 'openFile', 'openDirectory', 'setUiPref',
+  'copy', 'clientLog', 'openLink', 'openFile', 'openDirectory', 'listFiles', 'setUiPref',
   'detachFile', 'attachPath', 'attachImage', 'setMode', 'setModel',
-  'setConfigOption', 'needToolView', 'resyncEntry', 'openTerminal', 'sideFocus', 'sideClose',
+  'setConfigOption', 'switchProviderModel', 'needToolView', 'resyncEntry', 'openTerminal', 'sideFocus', 'sideClose',
   'continueSessionWithProvider',
 ]);
 
@@ -1459,6 +1461,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         const composerMaxWidth = (msg as { composerMaxWidth?: unknown }).composerMaxWidth;
         const inputMaxHeight = (msg as { inputMaxHeight?: unknown }).inputMaxHeight;
         const userMessageMaxHeight = (msg as { userMessageMaxHeight?: unknown }).userMessageMaxHeight;
+        const detailCardMaxHeight = (msg as { detailCardMaxHeight?: unknown }).detailCardMaxHeight;
         const sendKey = (msg as { sendKey?: unknown }).sendKey;
         const defaultModelByAgent = (msg as { defaultModelByAgent?: unknown }).defaultModelByAgent;
         const defaultEffortByAgent = (msg as { defaultEffortByAgent?: unknown }).defaultEffortByAgent;
@@ -1530,6 +1533,10 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           ? previous.userMessageMaxHeight
           : clampNumber(userMessageMaxHeight, 0, 1200, 360);
         if (userHeight !== undefined) { next.userMessageMaxHeight = userHeight; }
+        const detailHeight = detailCardMaxHeight === undefined
+          ? previous.detailCardMaxHeight
+          : clampNumber(detailCardMaxHeight, 0, 1200, 600);
+        if (detailHeight !== undefined) { next.detailCardMaxHeight = detailHeight; }
         if (sendKey !== undefined) { next.sendKey = sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter'; }
         const models = defaultModelByAgent === undefined
           ? previous.defaultModelByAgent
@@ -1642,6 +1649,13 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           .then(undefined, (e: unknown) => {
             log(`${LOG_PREFIX}: could not open directory ${path}: ${String(e)}`);
           });
+        return;
+      }
+      case 'listFiles': {
+        const path = ((msg as { path?: unknown }).path ?? '').toString().trim();
+        const requestId = ((msg as { requestId?: unknown }).requestId ?? '').toString();
+        if (!requestId) { return; }
+        void this.handleListFiles(from, path, requestId);
         return;
       }
       case 'executeCommand':
@@ -1801,12 +1815,16 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       case 'duplicateSession': {
         const source = sessionOf(this.sessionManager, sessionId);
         if (!source) { return; }
+        const groupId = (msg as { groupId?: unknown }).groupId;
         log(`${LOG_PREFIX}: duplicating session ${sessionId} (agent ${source.agentName})`);
         void this.sessionManager.forkSession(source.agentName, sessionId)
           .then(forked => {
             if (forked.additionalDirectories?.length) {
               this.sessionManager.getHistoryStore()?.setAdditionalDirectories(
                 forked.agentName, forked.sessionId, forked.additionalDirectories);
+            }
+            if (typeof groupId === 'string' && groupId) {
+              this.assignSessionToGroupPrefs(forked.sessionId, groupId);
             }
             this.refreshSessions();
           })
@@ -1877,6 +1895,14 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
             this.pushMeta(sessionId);
           })
           .catch(e => this.reportError(sessionId, e));
+        return;
+      // [CUSTOM- 会话中途切换提供商（Claude 等支持 liveProviderSwitch 的 agent）。
+      case 'switchProviderModel':
+        void this.handleSwitchProviderModel(
+          sessionId,
+          (msg as { providerId?: string }).providerId,
+          (msg as { modelId?: string }).modelId,
+        );
         return;
       // [CUSTOM- 换提供商（2026-12-07）：在目标提供商连接上新开会话，同 cwd / 额外根；
       // 可选把源会话最近若干条消息作为交接上下文。确认框在客户端（菜单点击即弹）。
@@ -3308,6 +3334,32 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       return;
     }
     await vscode.env.openExternal(parsed);
+  }
+
+  /** Files mode: list one directory's direct children (lazy tree expansion). */
+  private async handleListFiles(from: SurfaceKey, path: string, requestId: string): Promise<void> {
+    if (!path) {
+      this.post({ type: 'filesListed', path: '', requestId, entries: [], error: 'No directory selected' }, from);
+      return;
+    }
+    try {
+      const dir = vscode.Uri.file(path);
+      const raw = await vscode.workspace.fs.readDirectory(dir);
+      const entries: FileTreeEntry[] = raw.map(([name, type]) => ({
+        name,
+        path: vscode.Uri.joinPath(dir, name).fsPath,
+        kind: (type & vscode.FileType.Directory) !== 0 ? 'directory' as const : 'file' as const,
+      })).sort((a, b) => {
+        if (a.kind !== b.kind) { return a.kind === 'directory' ? -1 : 1; }
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      });
+      this.post({ type: 'filesListed', path, requestId, entries }, from);
+    } catch (e) {
+      this.post({
+        type: 'filesListed', path, requestId, entries: [],
+        error: e instanceof Error ? e.message : String(e),
+      }, from);
+    }
   }
 
   private async handleOpenFile(
@@ -4846,6 +4898,38 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
    * 可选把源会话最近若干条 user/assistant 消息作为首条提示带入（交接上下文）。
    * 源会话保留，新会话聚焦；标签页落在源会话右边。
    */
+  /**
+   * [CUSTOM- 会话中途切换提供商：仅当 agent 的 profile 声明 liveProviderSwitch（Claude）
+   * 时走同会话 resume；不支持的能力（Codex 等）仍由客户端走 continueSessionWithProvider
+   * 的“新建会话 + 复制上下文”确认流程。
+   */
+  private async handleSwitchProviderModel(
+    sessionId: string,
+    providerId: string | undefined,
+    modelId: string | undefined,
+  ): Promise<void> {
+    const source = sessionOf(this.sessionManager, sessionId);
+    if (!source) { return; }
+    if (!profileFor(getAgentKind(source.agentName)).liveProviderSwitch) {
+      log(`${LOG_PREFIX}: live provider switch is not supported by ${source.agentName}`);
+      return;
+    }
+    try {
+      const switched = await this.sessionManager.switchProvider(sessionId, providerId, modelId);
+      this.transcripts.setAgentName(sessionId, switched.agentName);
+      const focused = this.focused.sessionId === sessionId;
+      if (focused) { this.focused = { agentName: switched.agentName, sessionId }; }
+      this.syncChoices(sessionId);
+      this.pushMeta(sessionId);
+      if (focused) { this.pushFocus(); }
+      this.refreshSessions();
+      this.saveOpenSessions();
+    } catch (e: any) {
+      log(`${LOG_PREFIX}: switching provider for ${sessionId} failed: ${e?.message ?? e}`);
+      this.reportError(sessionId, e);
+    }
+  }
+
   private async handleContinueSessionWithProvider(
     sourceSessionId: string,
     providerId: string | undefined,
@@ -5376,6 +5460,23 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     this.commitUiPrefs('main', next);
   }
 
+  /** [CUSTOM- 2026-12-22] Duplicate 的新会话自动并入源会话所在分组。 */
+  private assignSessionToGroupPrefs(sessionId: string, groupId: string): void {
+    const previous = this.projectUiPrefs('main');
+    const groups = previous.tabGroups;
+    if (!groups || !groups.groups.some(group => group.id === groupId)) { return; }
+    const next: UiPrefs = {
+      ...previous,
+      tabGroups: {
+        groups: groups.groups,
+        assignments: { ...groups.assignments, [sessionId]: groupId },
+        collapsed: groups.collapsed.filter(id => id !== groupId),
+        layout: groups.layout,
+      },
+    };
+    this.commitUiPrefs('main', next);
+  }
+
   private clearSessionUiPrefs(scope: UiPrefsScope, sessionId: string): void {
     const previous = this.projectUiPrefs(scope);
     const next: UiPrefs = { ...previous };
@@ -5591,16 +5692,6 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         ],
       },
       {
-        key: 'panel.outlineMode', group: 'appearance', type: 'select', scope: 'panel',
-        label: 'Outline layout',
-        description: 'Where the conversation outline lives.',
-        value: prefs.outlineMode === 'sidebar' ? 'sidebar' : 'popup',
-        options: [
-          { value: 'popup', label: 'Dropdown' },
-          { value: 'sidebar', label: 'Pinned sidebar' },
-        ],
-      },
-      {
         key: 'panel.outlineWidth', group: 'appearance', type: 'number', scope: 'panel',
         label: 'Outline width (px)',
         description: 'Pinned sidebar width, between 160 and 480.',
@@ -5623,6 +5714,15 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         label: 'User message max height (px)',
         description: 'Long user messages scroll inside the card; 0 = no limit. Also capped at 50% of the panel height.',
         value: prefs.userMessageMaxHeight ?? 360,
+        min: 0,
+        max: 1200,
+        step: 20,
+      },
+      {
+        key: 'panel.detailCardMaxHeight', group: 'appearance', type: 'number', scope: 'panel',
+        label: 'Details card max height (px)',
+        description: 'Long cards in the Details sidebar scroll inside the card; 0 = no limit.',
+        value: prefs.detailCardMaxHeight ?? 600,
         min: 0,
         max: 1200,
         step: 20,
@@ -6238,7 +6338,10 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         this.patchUiPrefs({ inputMaxHeight: clampNumber(value, 80, 800, 320) });
         break;
       case 'panel.userMessageMaxHeight':
-        this.patchUiPrefs({ userMessageMaxHeight: clampNumber(value, 0, 1200, 360) });
+        this.patchUiPrefs({ userMessageMaxHeight: clampNumber(value, 0, 1200, 600) });
+        break;
+      case 'panel.detailCardMaxHeight':
+        this.patchUiPrefs({ detailCardMaxHeight: clampNumber(value, 0, 1200, 600) });
         break;
       case 'panel.recentDirectoryLimit':
         this.patchUiPrefs({
@@ -6279,9 +6382,6 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         break;
       case 'panel.timesDefault':
         this.patchUiPrefs({ timesDefault: value === true });
-        break;
-      case 'panel.outlineMode':
-        this.patchUiPrefs({ outlineMode: value === 'sidebar' ? 'sidebar' : 'popup' });
         break;
       case 'panel.outlineWidth': {
         const width = Math.max(160, Math.min(480, Number(value) || 240));
@@ -6821,6 +6921,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       // [CUSTOM- 子代理模型选择器：Claude 支持独立环境变量，其它 agent 不显示。
       subagentModelsSupported: profile.subagentModel,
       subagentModel: this.sessionManager.getSubagentModel(sessionId),
+      // [CUSTOM- 是否支持会话中途切换提供商（Claude 可同会话 resume，其它按新建会话处理）。
+      liveProviderSwitch: profile.liveProviderSwitch,
     };
   }
 

@@ -59,7 +59,7 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 | Dashboard 用量统计 / 指标 | `src/dashboard/**`（数据层在 `usage/`） | 聊天面板 | §2.9 |
 | 打包 / 发布 | `scripts/build.mjs`、`.vscodeignore`、`package.json(scripts)` | 全部业务代码 | §6 |
 | 图标 / 品牌资源（侧边栏、插件徽标、编辑区标签页） | `scripts/make-icon.mjs`（唯一几何源）+ `resources/` + `package.json(icon, viewsContainers)` + `ui/chat/ChatEditorPanel.ts(iconPath)` | 全部业务代码 | §6 |
-| 记录区滚轮 / 中键被卡片内滚动条打断 / 流式卡片不追尾 | `html/client/scroll.ts`（`setActive` / `reclaimActive` / `nearestVertScroller` / `firstInnerScroller` / `nearestHorizScroller` / document `wheel` / `guardMiddleAutoScroll` / `flushTails` / `toBottom` / `reassert` / `pendingBottom` / `isSettling` / `notePanelUserScroll` / `focusMessages`）+ `boot.ts`(`applyFocus`) + `styles.ts` | core、协议 | §2.5 → `arch/chat-panel-state.md` §5.53 |
+| 记录区滚轮 / 中键被卡片内滚动条打断 / 流式卡片不追尾 | `html/client/scroll.ts`（`setActive` / `reclaimActive` / `nearestVertScroller` / `firstInnerScroller` / `nearestHorizScroller` / document `wheel` / `guardMiddleAutoScroll` / `flushTails` / `toBottom` / `reassert` / `pendingBottom` / `isSettling` / `notePanelUserScroll` / `focusMessages` / `jumpToAdjacentCard` / `scrollByLines`）+ `boot.ts`(`applyFocus`) + `styles.ts` | core、协议 | §2.5 → `arch/chat-panel-state.md` §5.53 |
 | 子代理模型选择器（Sub Agent） | `html/client/composer.ts`(`buildSubagentPicker` / `renderSubagentMenu` / `subagentConnectionItems`) + `ChatPanelHost.ts`(`metaOf` / `setSubagentModel` / `handleCreateDraftAndSend`) + `core/SessionManager.ts`(`setSubagentModel` / `applySubagentModel` / `restoreConfigChoices` / `metaFor`) + `agents/AgentProfile.ts`(`CLAUDE_CODE_SUBAGENT_MODEL`) + `protocol.ts` | 普通历史恢复、Dashboard | §2.5 → `arch/chat-panel-input.md` §5.32、`arch/contracts.md` |
 | **记录区搜索**（Ctrl/Cmd+F、命中高亮、前后跳、All cards 范围） | `html/client/findBar.ts`（范围遍历 + CSS Custom Highlight API）+ `scroll.ts`(`jumpToOffset`) + `body.ts`(`#findBar`) + `styles.ts`(`.find-bar` / `::highlight`) + `protocol.ts`/`ChatPanelHost.ts`(`findAllCards` UI 偏好) | core、工具卡数据层 | §2.5 → `arch/chat-panel.md` §5.1 |
 | **记录区布局 / 观感**（折叠形状、占几行、有没有重复内容） | `scripts/preview-records.mjs`（真 Chromium 无头截图，**自己看，别推理**）＋ `html/styles.ts` | core、tree、协议代码 | §5 |
@@ -91,7 +91,7 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 | `src/core/SessionStore.ts` | 会话索引与焦点；`add` 拒绝不同 agent/连接占用相同 sessionId；`focus` 拒绝 Side，`mostRecentLiveId` 跳过 Side；`PendingSessionState.remove/clear` 清早到缓冲。纯逻辑，禁 import vscode | 索引隔离 / 焦点后继规则 |
 | `src/core/cwd.ts` | `pickDefaultCwd`：每会话工作目录三级链（配置→工作区→进程），配置非法则拒绝并回退；`preferredWorkspaceFolder`：多根下优先活动编辑器的 workspace folder，其次最后编辑过的目录（编辑器区聊天面板激活时 `activeTextEditor` 为空），最后第一个根。**纯函数** | 默认目录策略 |
 | `src/core/auth.ts` / `authError.ts` | `-32000` 判定（`authError.isAuthRequiredError` 只认 code，不匹配消息文本；纯逻辑）+ 交互式认证流程（每连接单飞；过滤 `type:'terminal'`；`_meta['api-key']` 标记的方法由客户端提供 key，存 **SecretStorage**、下次静默重试）；`forgetApiKey` | 认证行为 |
-| `src/core/SessionHistoryStore.ts` | `workspaceState` 会话缓存：按 agent 分桶、容量上限（活跃会话豁免）、`reconcileFromAgent`、目录候选、touch 限频落盘；`additionalDirectories` 随行持久化（`upsertNew(..., dirs)` / `setAdditionalDirectories`），供历史重开时传给 `session/load` | 会话列表丢失 / 缓存策略 / 多根会话重开丢额外根 |
+| `src/core/SessionHistoryStore.ts` | `workspaceState` 会话缓存：按 agent 分桶、容量上限（活跃会话豁免）、`reconcileFromAgent`、目录候选、touch 限频落盘；`additionalDirectories` 随行持久化（`upsertNew(..., dirs)` / `setAdditionalDirectories`），供历史重开时传给 `session/load`；`configValues` 记录最近一次模型/模式/Effort/开关（`getConfigValues` / `setConfigValues` / `reassignAgent`），供恢复会话与同会话切提供商后重放 | 会话列表丢失 / 缓存策略 / 多根会话重开丢额外根 / 恢复后模型重置 |
 | `src/core/AcpClientImpl.ts` | ACP Client 门面；携带 sourceAgentId，更新和 fs/terminal/权限/带 sessionId 的表单请求先验证归属再转发 | 客户端能力 / 跨连接隔离 |
 | `src/handlers/FileSystemHandler.ts` / `FileSlice.ts` | 路径必须绝对；只匹配 `file:` scheme 的打开文档（排除 `git:` 等同 fsPath 的虚拟文档）；read 优先编辑器缓冲、`FileSlice.sliceLines` 处理 line/limit（limit 0 = 空）；write 对 dirty 文档明确拒绝，clean 文档 WorkspaceEdit + save 并检查结果，未打开文件写磁盘后展示 | 文件读写一致性 / 草稿保护 |
 | `src/handlers/TerminalHandler.ts` | terminal/*：shell-free launcher、stdout/stderr 独立 StringDecoder、TailBuffer；spawn error 结算退出；release/killAll 清进程与活跃索引，显示终端进 `RetainedPool`（`RetainedPool.ts`，超上限销毁最旧）；`retire` 拒绝晚到 create；杀 pid 前同时查 exitCode/signalCode | argv / 乱码 / 泄漏 |
@@ -103,8 +103,8 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 | `src/handlers/PermissionBridge.ts` | 权限请求的唯一出口：面板卡片 vs 弹框、FIFO、`answer` 校验 expected session，`cancelSession`/`cancelAll` 保证每个请求恰好被回答一次 | 权限策略 / 并发 / 超时 |
 | `src/handlers/ElicitationBridge.ts` | 表单请求（AskUserQuestion）的唯一出口，与权限桥同构；`submit` 校验 expected session；`fieldsOf()` 把 JSON Schema 扁平化成五种字段，`optionOf()` 保留选项的 description 与 preview；结算时写回 `summary` + **结构化的 `answers`**（回执卡据此标出所选） | 表单行为 / schema 形状 |
 | `src/handlers/ElicitationHandler.ts` | 表单策略层 + 逐字段弹框兜底 | 弹框兜底行为 |
-| `src/handlers/SessionUpdateHandler.ts` | `session/update` 通知扇出（单订阅者异常隔离） | 流式更新丢事件 |
-| `src/ui/chat/` | Chat 面板子系统（host/surface/transcript + webview）；`markdown.ts` / `content/readHighlight.ts` 管安全渲染与 Read 文件语言推断（后者纯逻辑）；`agentmap/AgentMapStore.ts` 是子 agent 注册表（纯逻辑，禁 import vscode）；`usage/ContextStats.ts` 是上下文圆环 / Tip 的统计（纯逻辑，禁 import vscode，见 `arch/chat-panel-usage.md` §5.59）；webview 右栏 Details 由 `html/client/detailPane.ts` 驱动（§5.58） | 聊天 UI / 渲染 / Agent map / 上下文用量 / 右栏 Details |
+| `src/handlers/SessionUpdateHandler.ts` | `session/update` 通知扇出（单订阅者异常隔离）；按 `sessionId` 记录所属连接（`claim` / `transfer` / `releaseAgent`），跨连接重复 id 拒绝、同会话切提供商时迁移归属 | 流式更新丢事件 / 切换提供商报已归属其它连接 |
+| `src/ui/chat/` | Chat 面板子系统（host/surface/transcript + webview）；`markdown.ts` / `content/readHighlight.ts` 管安全渲染与 Read 文件语言推断（后者纯逻辑）；`agentmap/AgentMapStore.ts` 是子 agent 注册表（纯逻辑，禁 import vscode）；`usage/ContextStats.ts` 是上下文圆环 / Tip 的统计（纯逻辑，禁 import vscode，见 `arch/chat-panel-usage.md` §5.59）；webview 右栏三模式（Outline / Details / Files）由 `html/client/outline.ts` 管切换，Details 由 `html/client/detailPane.ts` 驱动、Files 文件树由 `html/client/filesPane.ts` 驱动（§5.58） | 聊天 UI / 渲染 / Agent map / 上下文用量 / 右栏三模式 |
 | `src/ui/chat/shortcuts.ts` | Chat 快捷键默认值、物理键规范化、旧值修复与重复绑定校验；纯逻辑 | 改快捷键格式 / 默认值 / 冲突规则 |
 | `src/ui/chat/uiLanguage.ts` | 界面语言类型与设置面板/设置项中英文词典（宿主与 webview `client/i18n.ts` 共用唯一词典源）；纯逻辑 | 改设置文案 / 新增语言 |
 | `src/ui/chat/ChatPanelHost.ts` | 面板核心（**本仓库最大的文件，用 grep 定位、勿整读**）：记录、协议、标签、权限/表单呈现 | 面板行为 |
@@ -170,11 +170,14 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 - 断开/意外退出/自动恢复的有界策略、跨连接归属、load 回放期间的推送抑制：详见 `arch/connection-lifecycle.md`「隔离与工具回收」。
 - 一句话：**每个权限/表单请求恰好结算一次；会话移除时回收没有可见引用的工具与记录；回放期间不逐条推送 webview**。
 
-### 3.5 会话内切换提供商（2026-12-08）
+### 3.5 会话内切换提供商（2026-12-08 / 2026-12-22 能力化）
 
-- **需求语义**：已开始的会话也能换到其它提供商的模型。原生 ACP 没有「改 provider / base URL」的接口，所以做法是**在目标派生连接上新开会话**，而不是改当前会话。
-- **关键点**：目标提供商必须仍兼容（`providerChoicesFor(base)` 的 `compatible`）；`copyContext` 时把源会话最近 12 条 user/assistant 正文作为首条提示；源会话保留，新标签落在源会话右侧；显式模型要排在 `awaitModelApply` 之后应用，避免被「记住的默认模型」覆盖。
-- **调用链**：`composer.switchProviderItem`（二次确认）→ `continueSessionWithProvider` → `ChatPanelHost.handleContinueSessionWithProvider` → `SessionManager.createSession(agentForProvider(base, providerId))`。
+- **需求语义**：已开始的会话也能换到其它提供商的模型。原生 ACP 没有「改 provider / base URL」的接口；按 `AgentProfile.liveProviderSwitch` 选择方式：
+  - **Claude（支持 live switch）**：`composer.switchProviderItem` 直接发 `switchProviderModel` → `ChatPanelHost.handleSwitchProviderModel` → `SessionManager.switchProvider`：在目标提供商派生连接上用**同一个 sessionId** `session/resume`（带目标 `_meta` 路由 env），迁移 `SessionStore`/历史缓存/当前连接，恢复旧模式/Effort 并应用目标模型；旧连接释放该 session。不新建会话。
+  - **Codex 等不支持 live switch 的 agent**：保持原流程：二次确认（可选交接上下文）→ `continueSessionWithProvider` → 在目标派生连接上**新开会话**并复制最近对话；源会话保留，新标签落在右侧。
+- **关键点**：目标提供商必须仍兼容（`providerChoicesFor(base)` 的 `compatible`）；显式模型要排在 `applyRememberedModel` 之后应用，避免被记住的默认模型覆盖；`SessionMeta.liveProviderSwitch` 下发能力位。
+- **调用链**：`composer.switchProviderItem`（按能力分流）→ `switchProviderModel` → `SessionManager.switchProvider`；或不支持时 `continueSessionWithProvider` → `ChatPanelHost.handleContinueSessionWithProvider` → `SessionManager.createSession(agentForProvider(base, providerId))`。
+- **配置恢复**：`SessionHistoryStore.configValues` 按会话持久化最近一次模型/模式/Effort/开关；`loadSession` / `resumeSession` / 自动重连恢复后用 `restoreStoredConfigValues` 重新应用（修复 Claude 适配器把用户 `settings.json` 的 `model: sonnet` 置于转录模型之上导致的重置）。
 - 接口契约见 `arch/contracts.md`；任务定位见 `arch/task-index-chat.md`。
 
 ## 4. 数据流 / 接口契约
