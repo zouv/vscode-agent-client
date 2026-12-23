@@ -765,7 +765,7 @@ export const bootClient = `
       // [CUSTOM- 设置面板的数据（回复 getSettings，以及每次 setSetting 之后的重发）。
       case 'settings':
         if (NS.i18n) { NS.i18n.setLanguage(message.language); }
-        if (NS.settingsPanel) { NS.settingsPanel.setItems(message.items || [], message.language, message.about); }
+        if (NS.settingsPanel) { NS.settingsPanel.setItems(message.items || [], message.language, message.about, message.groups, message.agentTabs); }
         break;
 
       // [CUSTOM- 自定义模型变了：输入卡菜单的别名/描述要立刻换，不能等下一次 meta。

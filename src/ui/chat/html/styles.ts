@@ -3796,6 +3796,30 @@ export function styles(): string {
   }
   .settings-about-row { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
   .settings-about-value { text-align: right; overflow-wrap: anywhere; color: var(--vscode-foreground); }
+  .agents-tabbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding-bottom: 8px; margin-bottom: 8px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+  }
+  .agents-tab {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--vscode-panel-border);
+    background: transparent; color: var(--vscode-foreground);
+    font-family: inherit; font-size: 0.88em; line-height: 1.4;
+  }
+  .agents-tab:hover { background: var(--vscode-list-hoverBackground); }
+  .agents-tab.active {
+    background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+    color: var(--vscode-list-activeSelectionForeground, inherit);
+    border-color: transparent;
+  }
+  .agents-tab.common {
+    border-style: dashed; color: var(--vscode-descriptionForeground);
+  }
+  .agents-tab.common.active { color: inherit; }
+  .agents-tab-icon { display: inline-flex; width: 14px; height: 14px; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .agents-tab-icon svg { width: 12px; height: 12px; }
   .settings-body { flex: 1 1 auto; min-width: 0; padding: 12px 16px; overflow-y: auto; }
   .settings-row {
     display: grid; grid-template-columns: minmax(0, 1fr) var(--settings-value-width);

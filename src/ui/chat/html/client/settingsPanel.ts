@@ -29,6 +29,10 @@ export const settingsPanelClient = `
   var subClose = null;
   var items = [];
   var about = null;
+  // 宿主下发的分组顺序（Agents 页内部再分 Common / 各 Agent 子页签）；缺省回落静态分组。
+  var hostGroups = null;
+  var hostAgentTabs = null;
+  var activeAgentTab = 'common';
   var active = 'general';
   // 模型编辑器还没提交的最终状态：Esc/点遮罩关闭时 change 事件不一定触发，
   // 关面板前按 DOM 里的真实值补一次提交（与上次提交相同的快照则跳过）。
@@ -115,9 +119,11 @@ export const settingsPanelClient = `
     if (gear && gear.focus) { gear.focus(); }
   }
 
-  function setItems(next, language, aboutInfo) {
+  function setItems(next, language, aboutInfo, groups, agentTabs) {
     if (language !== undefined && NS.i18n) { NS.i18n.setLanguage(language); }
     if (aboutInfo !== undefined) { about = aboutInfo; }
+    if (groups !== undefined) { hostGroups = groups && groups.length ? groups : null; }
+    if (agentTabs !== undefined) { hostAgentTabs = agentTabs && agentTabs.length ? agentTabs : null; }
     // 宿主重渲染 = 设置面板的权威状态变了：先收掉录制，避免旧按钮被换掉后还留下
     // 一个没有 UI 的"幽灵录制"。用户提交新键位前已经主动退出录制，二者不会打架。
     if (recording) { stopRecording(false); }
@@ -140,15 +146,26 @@ export const settingsPanelClient = `
     }
     localWarnings = {};
     items = next || [];
+    var tabs = agentTabList();
+    var tabFound = false;
+    for (var t = 0; t < tabs.length; t++) {
+      if (tabs[t].id === activeAgentTab) { tabFound = true; break; }
+    }
+    if (!tabFound) { activeAgentTab = tabs.length ? tabs[0].id : 'common'; }
     var groups = groupsWithItems();
     if (groups.indexOf(active) < 0) { active = groups[0] || 'general'; }
     if (isOpen()) { applyStaticLabels(); renderNav(); renderBody(); }
   }
 
+  function groupList() {
+    return hostGroups && hostGroups.length ? hostGroups : GROUPS;
+  }
+
   function groupsWithItems() {
     var out = [];
-    for (var i = 0; i < GROUPS.length; i++) {
-      if (itemsFor(GROUPS[i].id).length > 0) { out.push(GROUPS[i].id); }
+    var groups = groupList();
+    for (var i = 0; i < groups.length; i++) {
+      if (itemsFor(groups[i].id).length > 0) { out.push(groups[i].id); }
     }
     return out;
   }
@@ -161,9 +178,33 @@ export const settingsPanelClient = `
     return out;
   }
 
+  function agentTabList() {
+    if (hostAgentTabs && hostAgentTabs.length) { return hostAgentTabs; }
+    var out = [{ id: 'common', label: 'Common', common: true }];
+    for (var i = 0; i < items.length; i++) {
+      var tab = items[i] && items[i].group === 'agents' ? (items[i].subtab || 'common') : '';
+      if (!tab || tab === 'common') { continue; }
+      var seen = false;
+      for (var j = 0; j < out.length; j++) { if (out[j].id === tab) { seen = true; break; } }
+      if (!seen) { out.push({ id: tab, label: tab.replace(/^agent:/, ''), kind: '' }); }
+    }
+    return out;
+  }
+
+  function visibleItems() {
+    var list = itemsFor(active);
+    if (active !== 'agents') { return list; }
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      if ((list[i].subtab || 'common') === activeAgentTab) { out.push(list[i]); }
+    }
+    return out;
+  }
+
   function groupLabel(id) {
-    for (var i = 0; i < GROUPS.length; i++) {
-      if (GROUPS[i].id === id) { return T(GROUPS[i].label); }
+    var groups = groupList();
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id === id) { return T(groups[i].label); }
     }
     return id;
   }
@@ -222,15 +263,43 @@ export const settingsPanelClient = `
     navEl.appendChild(box);
   }
 
+  function renderAgentTabBar() {
+    var bar = el('div', 'agents-tabbar');
+    bar.setAttribute('role', 'tablist');
+    var tabs = agentTabList();
+    for (var i = 0; i < tabs.length; i++) {
+      var tab = tabs[i];
+      var btn = el('button', 'agents-tab' + (tab.common ? ' common' : '') + (tab.id === activeAgentTab ? ' active' : ''));
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', tab.id === activeAgentTab ? 'true' : 'false');
+      if (!tab.common && NS.icons && NS.icons.icon) {
+        var shape = NS.icons.shapeForAgent ? NS.icons.shapeForAgent(tab.kind) : 'agent';
+        var glyph = NS.icons.icon(shape, 'agents-tab-icon');
+        if (glyph) { btn.appendChild(glyph); }
+      }
+      btn.appendChild(el('span', 'agents-tab-label', tab.label || tab.id));
+      (function (id) {
+        btn.addEventListener('click', function () {
+          activeAgentTab = id;
+          renderBody();
+        });
+      })(tab.id);
+      bar.appendChild(btn);
+    }
+    return bar;
+  }
+
   function renderBody() {
     if (!bodyEl) { return; }
     NS.dom.clear(bodyEl);
     rowWarnings = {};
+    if (active === 'agents') { bodyEl.appendChild(renderAgentTabBar()); }
     if (active === 'shortcuts') {
       bodyEl.appendChild(el('div', 'settings-group-note',
         'Bindings use physical key positions, so on non-QWERTY layouts the recorded letter can differ from the printed key. On macOS, Option combinations (including the Alt+E/I/N defaults) can be intercepted as special-character input; rebind them if needed. Click a binding and press the new combination; Escape cancels.'));
     }
-    var list = itemsFor(active);
+    var list = visibleItems();
     for (var i = 0; i < list.length; i++) {
       bodyEl.appendChild(renderRow(list[i]));
     }

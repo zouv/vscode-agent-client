@@ -12,6 +12,8 @@ import {
 export const CONFIG_SETTING_KEYS: ReadonlySet<string> = new Set([
   'vac.autoConnectOnOpen',
   'vac.defaultAgent',
+  'vac.sessionTitleModel',
+  'vac.sessionTitleSourceMaxChars',
   'vac.restoreSessionsOnOpen',
   'vac.defaultWorkingDirectory',
   'vac.autoAddWorkspaceFolders',

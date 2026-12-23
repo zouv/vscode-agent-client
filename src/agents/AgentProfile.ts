@@ -34,6 +34,10 @@ export interface SessionMetaOptions {
   routingEnv?: Record<string, string>;
   /** Model id for sub-agents; omitted/null = inherit the main agent's model. */
   subagentModel?: string;
+  /** Codex adapter's automatic title-generation model (empty = adapter default). */
+  sessionTitleModel?: string;
+  /** Max characters of the first message sent to the title model. */
+  sessionTitleSourceMaxChars?: number;
 }
 
 function extraModelsMeta(customModelIds: readonly string[]): Record<string, unknown> {
@@ -82,8 +86,15 @@ const codexProfile: AgentProfile = {
   customModels: true,
   subagentModel: false,
   liveProviderSwitch: false,
-  sessionMeta({ customModelIds }) {
-    return orUndefined(extraModelsMeta(customModelIds));
+  sessionMeta({ customModelIds, sessionTitleModel, sessionTitleSourceMaxChars }) {
+    const sessionTitle: Record<string, unknown> = {
+      ...(sessionTitleModel ? { model: sessionTitleModel } : {}),
+      ...(typeof sessionTitleSourceMaxChars === 'number' ? { sourceMaxChars: sessionTitleSourceMaxChars } : {}),
+    };
+    return orUndefined({
+      ...extraModelsMeta(customModelIds),
+      ...(Object.keys(sessionTitle).length > 0 ? { 'vac/sessionTitle': sessionTitle } : {}),
+    });
   },
 };
 

@@ -830,3 +830,51 @@ describe('settings panel: about footer', () => {
     expect(panel.elements.settingsBody.textContent).not.toContain('1.2.3');
   });
 });
+
+describe('settings panel: host-provided agent tabs', () => {
+  it('renders dynamic groups in host order and switches to the agent page', () => {
+    const panel = makePanel([]);
+    panel.NS.settingsPanel.setItems([
+      { key: 'panel.language', group: 'general', label: 'Language', type: 'select', value: 'en', options: [] },
+      { key: 'panel.defaultModel.A', group: 'agent:A', label: 'Default model', type: 'text', value: '' },
+    ], 'en', { version: '1.0.0' }, [
+      { id: 'general', label: 'General' },
+      { id: 'agent:A', label: 'A' },
+    ]);
+    const tabs = panel.elements.settingsNav.querySelectorAll('.settings-tab');
+    expect(tabs.map(tab => tab.textContent)).toEqual(['General', 'A']);
+    tabs[1].dispatch('click', {});
+    expect(panel.elements.settingsBody.textContent).toContain('Default model');
+  });
+});
+
+describe('settings panel: Agents page sub-tabs', () => {
+  it('renders Common and agent sub-tabs with agent icons and switches content', () => {
+    const panel = makePanel([]);
+    panel.NS.icons = {
+      shapeForAgent: (kind: string) => kind === 'claude' ? 'claude' : 'agent',
+      icon: (_kind: string, cls: string) => { const glyph = new StubNode('span'); glyph.className = cls; return glyph; },
+    };
+    panel.NS.settingsPanel.setItems([
+      { key: 'panel.language', group: 'general', label: 'Language', type: 'select', value: 'en', options: [] },
+      { key: 'vac.customModels', group: 'agents', subtab: 'common', label: 'Agent default models', type: 'models', value: [] },
+      { key: 'panel.defaultModel.Claude Code', group: 'agents', subtab: 'agent:Claude Code', label: 'Default model', type: 'text', value: '' },
+    ], 'en', { version: '1.0.0' },
+    [{ id: 'general', label: 'General' }, { id: 'agents', label: 'Agents' }],
+    [
+      { id: 'common', label: 'Common', common: true },
+      { id: 'agent:Claude Code', label: 'Claude Code', kind: 'claude' },
+    ]);
+    const navTabs = panel.elements.settingsNav.querySelectorAll('.settings-tab');
+    expect(navTabs.map(tab => tab.textContent)).toEqual(['General', 'Agents']);
+    navTabs[1].dispatch('click', {});
+    const subTabs = panel.elements.settingsBody.querySelectorAll('.agents-tab');
+    expect(subTabs.map(tab => tab.textContent)).toEqual(['Common', 'Claude Code']);
+    expect(subTabs[0].className).toContain('common');
+    expect(subTabs[1].querySelector('.agents-tab-icon')).not.toBeNull();
+    expect(panel.elements.settingsBody.textContent).toContain('Agent default models');
+    subTabs[1].dispatch('click', {});
+    expect(panel.elements.settingsBody.textContent).toContain('Default model');
+    expect(panel.elements.settingsBody.textContent).not.toContain('Agent default models');
+  });
+});

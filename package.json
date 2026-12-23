@@ -2,7 +2,7 @@
   "name": "vscode-agent-client",
   "displayName": "VAC - VS Code Agent Client",
   "description": "VS Code Agent Client (VAC): chat with Claude Code and Codex through the Agent Client Protocol (ACP), with multi-session chat, permissions, forms, and a usage dashboard.",
-  "version": "1.25.0",
+  "version": "1.25.1",
   "publisher": "zouv",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -374,6 +374,18 @@
           "type": "string",
           "default": "",
           "description": "Agent a sessionless chat panel connects to. Leave empty to use the first entry in vac.agents."
+        },
+        "vac.sessionTitleModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model used by the Codex adapter to auto-generate session titles from the first message. Leave empty to use the adapter default (gpt-5.6-luna). Claude Code CLI generates its own titles; this setting does not affect Claude."
+        },
+        "vac.sessionTitleSourceMaxChars": {
+          "type": "number",
+          "default": 4000,
+          "minimum": 100,
+          "maximum": 20000,
+          "description": "Maximum characters of the first user message sent to the Codex adapter's session title model."
         },
         "vac.restoreSessionsOnOpen": {
           "type": "string",

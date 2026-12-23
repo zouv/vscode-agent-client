@@ -81,6 +81,17 @@ describe('agent profiles', () => {
     expect(profileFor('codex')).toMatchObject({ subagentModel: false });
   });
 
+  it('injects Codex session title overrides and leaves Claude without them', () => {
+    expect(profileFor('codex').sessionMeta({
+      customModelIds: [], sessionTitleModel: 'cheap-model', sessionTitleSourceMaxChars: 1200,
+    })).toEqual({ 'vac/sessionTitle': { model: 'cheap-model', sourceMaxChars: 1200 } });
+    expect(profileFor('codex').sessionMeta({ customModelIds: [], sessionTitleModel: 'cheap-model' }))
+      .toEqual({ 'vac/sessionTitle': { model: 'cheap-model' } });
+    expect(profileFor('claude').sessionMeta({
+      customModelIds: [], sessionTitleModel: 'cheap-model', sessionTitleSourceMaxChars: 1200,
+    })).toBeUndefined();
+  });
+
   it('Codex ignores the routing env (it is bonded to the process at startup)', () => {
     const meta = profileFor('codex').sessionMeta({ customModelIds: [], routingEnv: { A: 'b' } });
     expect(meta).toBeUndefined();

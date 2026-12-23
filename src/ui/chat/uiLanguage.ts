@@ -101,6 +101,7 @@ export const UI_TEXT_ZH: Readonly<Record<string, string>> = Object.freeze({
   'Open log file': '打开日志文件',
   'Not available yet.': '尚不可用。',
   'Copy build info': '复制构建信息',
+  'Common': '通用',
   'Version': '版本',
   'Author': '作者',
   'Pinned by this extension.': '由本扩展固定。',

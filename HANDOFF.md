@@ -7,11 +7,13 @@
 ## 状态快照
 
 - **最近更新**：2026-12-23
-- **整体状态**：**v1.25.0 已发布**（2026-12-23；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.0`）。本版新增原地 Rewind、`F` Following、设置 Version/适配器版本、适配器同步（Claude 0.119.2 / Codex 2.17.0）与固定版缓存全自动更新进度；待真机验收。
+- **整体状态**：**v1.25.1 已发布**（2026-12-23；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.1`）。本版新增 Settings 的 Agents 页（Common + 各 Agent 子页签）与 Codex 会话标题生成配置（标题模型下拉 + 输入最大字符数）；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-23）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（517 / 54 文件）、`npm test` ✅（真实宿主 **935 passing**）；适配器已同步并推送（`claude-agent-acp` v0.119.2 / `codex-acp` v2.17.0），真机验收待做。
+- **最后验证状态**（2026-12-23）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **935 passing**）；适配器已同步并推送（`claude-agent-acp` v0.119.2 / `codex-acp` v2.17.0），真机验收待做。
 
 ## 当前任务（In Progress）
+
+- **2026-12-23 Agents 设置页与标题生成配置（实现与自动验证完成，待真机验收）**：Settings 新增顶层 `Agents` 页，内部顶部子页签为 `Common`（虚线样式通用配置：customModels/modelProviders/vac.agents/cache）与每个已配置 Agent（图标+名称页签，默认模型/推理强度/Adapter version，Codex 额外有标题设置）；`vac.sessionTitleModel` 改为下拉（选项来自 Agent default models，留空 = gpt-5.6-luna），与 `vac.sessionTitleSourceMaxChars` 经 `_meta["vac/sessionTitle"]` 下发；`zouv/codex-acp` 支持覆盖（`f05037e1` 已推送），`AdapterPins.ts` 更新 commit。验收点 #281–#283。
 
 - **2026-12-23 原地 Rewind / 设置版本信息 / F 键 Following / 适配器同步与固定版自动更新（实现与自动验证完成，待真机验收）**：
   - 适配器：`zouv/claude-agent-acp` 合并上游 `v0.119.2`、`zouv/codex-acp` 合并上游 `v2.17.0`，已 push `origin/main`；保留 `_meta.extraModels` / `_claude/usage` / `agentMap` / `prepare`。Windows 上单测有既有平台路径失败（Linux 基线），关键自定义测试与 rewind/cursor 测试通过。
@@ -27,13 +29,6 @@
 - **2026-12-17 长会话快速滚轮卡顿优化（已实现，待验证）**：`scroll.ts` 去掉未聚焦滚轮的内层几何查询、面板滚轮按帧合并、`scroll` 重算改 rAF；`stickyUser.activePrefix` 改二分并调整读写阶段；rail/outline scroll 帧内去重；回归见 `chat-client.test.ts`。
 - **2026-12-17 侧边栏默认布局 / 设置中英文切换 / Models 顺序（已实现，待验证）**：Dashboard/Agents `visibility: collapsed`、Chat `visible`；General 新增 Language（en 默认 / zh），共享词典 `src/ui/chat/uiLanguage.ts` + `client/i18n.ts`，设置面板/设置项/子编辑器即时切换并持久化 UI 偏好（当前覆盖设置面板）；Agent default models 移到 Model providers 上方并注明请求使用 Agent 工具自身配置的 Base URL。测试：`settingsPanel.spec.ts` 中文渲染、`chat-panel.test.ts` 语言持久化/顺序/说明。
 
-- **2026-12-15 切会话滚动 / Alt+I / 子代理模型（实现与自动验证完成，待真机验收）**：
-  - ① 切到长会话时 markdown 回填撑高导致滚动停在旧底部（本轮用户消息）：`scroll.ts` 新增 `pendingBottom` 跨 `afterMarkdownSlice` 重贴底/重对齐，`remember` 不记夹断值，`boot.applyFocus` 同会话 settle 中不 `remember`。
-  - ② `Alt+I`：`shortcuts.ts` 在输入框与带 `tabindex=-1` 的 `#messages` 间循环；`scroll.focusMessages()`。
-  - ③ Claude 子代理模型：`composer.ts` 的 Sub Agent 选择器（当前连接模型规则、`Same as main`）、`protocol.ts` / `ChatPanelHost.ts` / `SessionManager.ts` / `AgentProfile.ts`（`CLAUDE_CODE_SUBAGENT_MODEL`）；草稿随 `createDraftAndSend`，已有会话用带新 `_meta` 的 `session/resume` 应用并恢复原配置，运行中延后到轮次结束。Codex 暂不显示。
-  - ④ 流式会话滚轮被 `reassert()` 拽回底部（已随 1.22.2 发布，待真机验收）：`scroll.ts` 的滚轮门控分支改为调用 `notePanelUserScroll()`（写 `userScrollAt`、`cancelTail('scroll')`、清 `pendingBottom` / `restoreAnchor` / 偏离 `expectedTop` 的 `restoreTarget`），因为 `writeTop` 的 scroll 事件被判成 `fromProgram`，`onScroll(fromUser)` 不会清待落定意图。回归测试：`src/test/chat-client.test.ts` 的 `scroll: 内层滚动卡片的焦点门控与自动追尾` 套件新增 2 条。
-  - 真机验收：切到一个最后回复很长的会话确认不回到本轮用户消息；流式输出中在消息面板用滚轮上下滚，确认不再闪回底部；`Alt+I` 输入框↔消息面板；Claude 会话切子代理模型后派发子代理并核对生效、草稿首条消息生效、运行中切换轮次结束后生效。
-
 > 更早的验收细节见 `docs/03-验收清单.md`；更早的会话记录查 git log。
 
 ## 阻塞 / 待决策
@@ -42,7 +37,7 @@
 
 ## 下一步（Next Steps）
 
-0. `npm run dev:host` 验收 2026-12-23（`docs/03-验收清单.md` #275–#280）：旧缓存自动更新到固定适配器版本、Claude / Codex 各做一次原地 Rewind、首条消息兜底、消息面板按 `F` 切换 Following、设置 Version / Author / 适配器版本行。
+0. `npm run dev:host` 验收 2026-12-23（`docs/03-验收清单.md` #275–#283）：旧缓存自动更新到固定适配器版本、Claude / Codex 各做一次原地 Rewind、首条消息兜底、`F` 切换 Following、Settings 的 Agent 分页与标题模型下拉/输入字符数设置。
 1. `npm run dev:host` 验收 2026-12-15 四项：长会话切换滚动位置、流式会话滚轮上滚不被 `reassert` 拽回底部、`Alt+I` 焦点循环、Claude 子代理模型（草稿 / 已有会话 / 运行中切换）。
 2. `npm run dev:host` 验收会话内切换提供商：Claude / Codex 各切一次；确认框取消不建会话；取消勾选后新会话不带上下文；新标签落在源会话右侧；源会话仍可继续。
 3. `npm run dev:host` 验收目录抽屉收藏：历史行星标 → 实心 + 收藏分组出现；再点取消；收藏行右侧移除；关掉抽屉再开、`Reload Window` 后收藏仍在；切换工作区后收藏按工作区隔离。

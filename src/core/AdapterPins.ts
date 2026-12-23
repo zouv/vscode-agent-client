@@ -16,7 +16,7 @@ export interface AdapterPin {
 
 export const ADAPTER_PINS: readonly AdapterPin[] = [
   { repo: 'zouv/claude-agent-acp', version: '0.119.2', commit: '762b8760e8b93733c8a0c84d8f8b4184cd6642c7' },
-  { repo: 'zouv/codex-acp', version: '2.17.0', commit: '6a9563a2c376c54e52587093b328e533419ec944' },
+  { repo: 'zouv/codex-acp', version: '2.17.0', commit: 'f05037e1de9363e94e96c8629d8751e9af469275' },
 ];
 
 /**

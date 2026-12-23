@@ -337,7 +337,7 @@ export interface UiPrefs {
 }
 
 /** [CUSTOM- 设置面板的分组。左侧导航按这个顺序排；没有条目的分组不显示。 */
-export type SettingsGroup = 'general' | 'chat' | 'appearance' | 'shortcuts' | 'advanced';
+export type SettingsGroup = 'general' | 'chat' | 'appearance' | 'shortcuts' | 'agents' | 'advanced';
 
 export interface SettingOption {
   value: string;
@@ -386,6 +386,8 @@ export interface ModelProviderChoice {
 export interface SettingItem {
   key: string;
   group: SettingsGroup;
+  /** Sub-page id inside the Agents group (Common or `agent:<name>`). */
+  subtab?: string;
   label: string;
   description?: string;
   type: 'boolean' | 'select' | 'number' | 'text' | 'action' | 'info' | 'json' | 'models' | 'providers' | 'shortcut';
@@ -505,7 +507,7 @@ export type ExtToChat =
   // [CUSTOM- 外加 Times 的按会话记录 + 默认值（同一条记录）。
   | { type: 'uiPrefs'; outlineMode: 'popup' | 'sidebar'; outlineWidth: number; language?: 'en' | 'zh'; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; detailCardMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; historyDisplayLimit?: number; historyWidth?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things'; shortcuts?: ShortcutMap }
   // [CUSTOM- 设置面板的数据（回复 getSettings，也在每次 setSetting 之后重发）。宿主是唯一写者。
-  | { type: 'settings'; items: SettingItem[]; language?: 'en' | 'zh'; about?: { version: string } }
+  | { type: 'settings'; items: SettingItem[]; language?: 'en' | 'zh'; about?: { version: string }; groups?: Array<{ id: string; label: string }>; agentTabs?: Array<{ id: string; label: string; kind?: string; common?: boolean }> }
   // [CUSTOM- 自定义模型变了（设置面板保存 / VS Code 设置里改）：输入卡的模型菜单要立刻换
   // 描述与别名，不能等下一次 meta/draftOptions —— 那正是「改完描述看起来没生效」的来源。
   | { type: 'customModels'; customModels: CustomModel[] }

@@ -11,6 +11,13 @@
 
 ---
 
+## [1.25.1] - 2026-12-23
+
+### 新增
+- **设置新增 Agents 页与标题生成配置**：Settings 左侧新增 **Agents** 页，页内顶部再分 **Common**（通用 Agent 配置：Agent default models / Model providers / Agent configuration / 打开与清理运行时缓存，虚线样式区别于 Agent 页签）与各已配置 Agent 页签（图标+名称：Claude Code、Codex CLI……后续新 Agent 自动追加；内含默认模型、默认推理强度、Adapter version，Codex 另含标题设置）；原来散落在 General / Chat / Advanced 的 Agent 专属项已迁移。Codex 页签提供 **Session title model** 下拉（选项来自 Agent default models，留空使用适配器默认 `gpt-5.6-luna`）和 **Session title max input chars**（`vac.sessionTitleSourceMaxChars`，默认 4000，范围 100–20000）。设置经 ACP `_meta["vac/sessionTitle"]` 随 `session/new` / `load` / `resume` 下发，仅影响 Codex 适配器的自动标题生成；Claude Code 的标题由 CLI 自身生成，不受影响。`zouv/codex-acp` 同步支持该 `_meta` 覆盖并更新固定 commit。
+
+---
+
 ## [1.25.0] - 2026-12-23
 
 ### 新增
@@ -1032,7 +1039,7 @@
 
 ---
 
-[1.25.0]: ./CHANGELOG.md
+[1.25.1]: ./CHANGELOG.md
 [1.0.4]: ./CHANGELOG.md
 [1.0.3]: ./CHANGELOG.md
 [1.0.2]: ./CHANGELOG.md

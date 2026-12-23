@@ -1485,10 +1485,19 @@ export class SessionManager extends EventEmitter {
     const subagentModel = profile.subagentModel
       ? (opts.subagentModel ?? (opts.sessionId ? this.subagentModels.get(opts.sessionId) : undefined))
       : undefined;
+    const vacConfig = vscode.workspace.getConfiguration('vac');
+    const rawTitleModel = vacConfig.get<string>('sessionTitleModel');
+    const sessionTitleModel = typeof rawTitleModel === 'string' ? rawTitleModel.trim().slice(0, 200) : '';
+    const rawTitleMax = vacConfig.get<number>('sessionTitleSourceMaxChars');
+    const sessionTitleSourceMaxChars = typeof rawTitleMax === 'number' && Number.isFinite(rawTitleMax)
+      ? Math.max(100, Math.min(20000, Math.floor(rawTitleMax)))
+      : undefined;
     const meta = profile.sessionMeta({
       customModelIds: agentCustomModels(agentName).map(m => m.modelId),
       ...(provider ? { routingEnv: providerSessionEnv(kind, provider, resolveApiKey(provider, process.env)) } : {}),
       ...(subagentModel ? { subagentModel } : {}),
+      ...(kind === 'codex' && sessionTitleModel ? { sessionTitleModel } : {}),
+      ...(kind === 'codex' && sessionTitleSourceMaxChars !== undefined ? { sessionTitleSourceMaxChars } : {}),
     });
     return meta ? { _meta: meta } : {};
   }

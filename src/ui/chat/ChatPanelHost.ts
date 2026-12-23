@@ -49,6 +49,7 @@ import type {
   RestoreChoice,
   SessionMeta,
   SessionSummary,
+  SettingsGroup,
   SettingItem,
   SettingOption,
   TabGroupsPref,
@@ -5713,7 +5714,6 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           { value: 'ctrlEnter', label: 'Ctrl/Cmd+Enter' },
         ],
       },
-      ...this.defaultAgentItems(prefs),
       ...SHORTCUT_ACTIONS.map((action): SettingItem => ({
         key: 'panel.shortcut.' + action,
         group: 'shortcuts',
@@ -5726,6 +5726,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           ? { warning: this.shortcutWarnings.get(action) }
           : {}),
       })),
+      ...this.agentTabItems(prefs, customModels, config),
       {
         key: 'vac.autoApprovePermissions', group: 'chat', type: 'select',
         label: 'Permission requests',
@@ -5847,7 +5848,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         ...this.configScope('vac.logTraffic', 'ide'),
       },
       {
-        key: 'vac.customModels', group: 'advanced', type: 'models',
+        key: 'vac.customModels', group: 'agents', subtab: 'common', type: 'models',
         label: 'Agent default models',
         description: "Extra models for the agent's own routing (\"Agent default\"), injected as extra model choices (per agent support). Requests use the agent tool's own configured base URL (not Model providers). Stored in the cross-IDE global config unless overridden here.",
         value: customModels,
@@ -5856,7 +5857,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         ...this.configScope('vac.customModels', 'global', customSource),
       },
       {
-        key: 'vac.modelProviders', group: 'advanced', type: 'providers',
+        key: 'vac.modelProviders', group: 'agents', subtab: 'common', type: 'providers',
         label: 'Model providers',
         description: 'Providers grouped by API key and base URL; each carries its own models. Stored in the cross-IDE global config (~/.vac/config.json) — keys are never written to settings.json. A session picks its provider when it is created: Claude takes "anthropic" providers, Codex takes "openai" (Responses API) ones.',
         value: providers,
@@ -5866,19 +5867,19 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         ...this.configScope('vac.modelProviders', 'global', providerSource),
       },
       {
-        key: 'vac.agents', group: 'advanced', type: 'json',
+        key: 'vac.agents', group: 'agents', subtab: 'common', type: 'json',
         label: 'Agent configuration',
         description: 'JSON object: name → { command, args, env, kind }. Saved per IDE.',
         value: config.get('agents') ?? {},
         ...this.configScope('vac.agents', 'ide'),
       },
       {
-        key: 'action.openAgentCache', group: 'advanced', type: 'action', actionLabel: 'Open',
+        key: 'action.openAgentCache', group: 'agents', subtab: 'common', type: 'action', actionLabel: 'Open',
         label: 'Open agent cache folder',
         description: this.agentCacheDir() ?? 'No cached runtime yet.',
       },
       {
-        key: 'action.clearAgentCache', group: 'advanced', type: 'action', actionLabel: 'Clear',
+        key: 'action.clearAgentCache', group: 'agents', subtab: 'common', type: 'action', actionLabel: 'Clear',
         label: 'Clear agent runtime cache',
         description: 'Deletes the local agent install; the next start re-creates it with npm.',
         confirm: 'Delete the local agent runtime cache? The next start will re-create it with npm.',
@@ -5902,55 +5903,69 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       { key: 'about.acpSdk', group: 'advanced', type: 'info', label: 'ACP SDK',
         value: readPackageDependency('@agentclientprotocol/sdk') || '—',
         description: 'Pinned by this extension.' },
-      ...this.adapterVersionItems(),
       { key: 'about.author', group: 'advanced', type: 'info', label: 'Author', value: '@zouv' },
       { key: 'about.agent', group: 'advanced', type: 'info', label: 'Agent', value: this.panelAgent() ?? '—' },
     ]);
   }
 
-  /** [CUSTOM- 设置 → Advanced：每个 npx 适配器当前缓存版本与本扩展固定版本（只读）。 */
-  private adapterVersionItems(): SettingItem[] {
-    const items: SettingItem[] = [];
-    for (const agentName of getAgentNames()) {
-      const config = getAgentConfig(agentName);
-      if (!config) { continue; }
-      const spec = npxSpecOf(config.command, config.args ?? []);
-      if (!spec) { continue; }
-      const installName = config.installName ?? agentName;
-      const dir = this.storageRoot ? installDirFor(this.storageRoot, installName) : undefined;
-      const pin = adapterPinForSpec(spec.spec);
-      const target = pinnedInstallSpec(spec.spec);
-      const previous = dir ? readInstalledMarker(dir) : null;
-      let version: string;
-      let description = spec.spec;
-      if (pin) {
-        const cached = dir ? readInstalled(dir, target, Date.now(), { ignoreAge: true }) : null;
-        if (cached && cached.version === pin.version) {
-          version = `${pin.version} · ${pin.commit.slice(0, 7)}`;
-        } else if (previous?.version) {
-          version = previous.version === pin.version
-            ? `${pin.version} · refresh pending`
-            : `${previous.version} → ${pin.version}`;
-        } else {
-          version = 'Not installed';
-        }
-        description = `${spec.spec} · pinned ${pin.version}`;
+  /** [CUSTOM- 某个 Agent 分页里的只读适配器版本 / commit 信息。 */
+  private adapterVersionItem(agentName: string): SettingItem | null {
+    const config = getAgentConfig(agentName);
+    if (!config) { return null; }
+    const spec = npxSpecOf(config.command, config.args ?? []);
+    if (!spec) { return null; }
+    const installName = config.installName ?? agentName;
+    const dir = this.storageRoot ? installDirFor(this.storageRoot, installName) : undefined;
+    const pin = adapterPinForSpec(spec.spec);
+    const target = pinnedInstallSpec(spec.spec);
+    const previous = dir ? readInstalledMarker(dir) : null;
+    let version: string;
+    let description = spec.spec;
+    if (pin) {
+      const cached = dir ? readInstalled(dir, target, Date.now(), { ignoreAge: true }) : null;
+      if (cached && cached.version === pin.version) {
+        version = `${pin.version} · ${pin.commit.slice(0, 7)}`;
+      } else if (previous?.version) {
+        version = previous.version === pin.version
+          ? `${pin.version} · refresh pending`
+          : `${previous.version} → ${pin.version}`;
       } else {
-        const cached = dir ? readInstalled(dir, spec.spec, Date.now(), { ignoreAge: true }) : null;
-        version = cached
-          ? `${cached.version ?? '?'}${cached.revision ? ` · ${cached.revision.slice(0, 7)}` : ''}`
-          : 'Not installed';
+        version = 'Not installed';
       }
-      items.push({
-        key: `about.adapter.${agentName}`,
-        group: 'advanced',
-        type: 'info',
-        label: `${agentName} adapter`,
-        value: version,
-        description,
+      description = `${spec.spec} · pinned ${pin.version}`;
+    } else {
+      const cached = dir ? readInstalled(dir, spec.spec, Date.now(), { ignoreAge: true }) : null;
+      version = cached
+        ? `${cached.version ?? '?'}${cached.revision ? ` · ${cached.revision.slice(0, 7)}` : ''}`
+        : 'Not installed';
+    }
+    return {
+      key: `about.adapter.${agentName}`,
+      group: 'agents' as SettingsGroup,
+      subtab: `agent:${agentName}`,
+      type: 'info',
+      label: this.uiText('Adapter version', '适配器版本'),
+      value: version,
+      description,
+    };
+  }
+
+  private sessionTitleModelOptions(customModels: CustomModel[], current: string): SettingOption[] {
+    const options: SettingOption[] = [
+      { value: '', label: this.uiText('Adapter default (gpt-5.6-luna)', '适配器默认（gpt-5.6-luna）') },
+    ];
+    for (const model of customModels) {
+      if (options.some(option => option.value === model.modelId)) { continue; }
+      options.push({ value: model.modelId, label: model.name || model.modelId });
+    }
+    const value = current.trim();
+    if (value && !options.some(option => option.value === value)) {
+      options.push({
+        value,
+        label: this.uiText(`${value} (not in Agent default models)`, `${value}（不在 Agent 默认模型中）`),
       });
     }
-    return items;
+    return options;
   }
 
   /** [CUSTOM- 把静态设置项文案按当前界面语言翻成中文；默认英文原样返回。 */
@@ -6115,57 +6130,98 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
   }
 
   /**
-   * [CUSTOM- 每个 agent 两行「默认模型 / 默认推理强度」（新建会话时套用）：
-   * 有候选就下拉，没候选就退化成文本输入（值在应用时仍会逐项校验）。
+   * [CUSTOM- 每个 Agent 的独立分页：默认模型 / 默认推理强度（新建会话时套用）、
+   * 适配器版本（只读）；Codex 额外显示会话标题模型与输入字符数（仅 Codex 适配器使用）。
    */
-  private defaultAgentItems(prefs: UiPrefs): SettingItem[] {
+  private agentTabItems(
+    prefs: UiPrefs,
+    customModels: CustomModel[],
+    config: vscode.WorkspaceConfiguration,
+  ): SettingItem[] {
     const rows: SettingItem[] = [];
     for (const agent of getAgentNames()) {
+      const group: SettingsGroup = 'agents';
+      const subtab = `agent:${agent}`;
       const modelKey = `panel.defaultModel.${agent}`;
       const modelValue = prefs.defaultModelByAgent?.[agent] ?? '';
       const modelChoices = this.agentChoicesFor(agent, 'model');
-      const modelLabel = this.uiText(`${agent} default model`, `${agent} 默认模型`);
       const modelHint = this.uiText(
         'Empty = the agent default. Enter a model id.',
         '留空 = 使用 Agent 自身默认值。输入模型 ID。',
       );
       rows.push(modelChoices
         ? {
-          key: modelKey, group: 'chat', type: 'select', indent: true,
-          label: modelLabel,
+          key: modelKey, group, subtab, type: 'select',
+          label: this.uiText('Default model', '默认模型'),
           value: modelValue,
           options: modelChoices,
         }
         : {
-          key: modelKey, group: 'chat', type: 'text', indent: true,
-          label: modelLabel,
+          key: modelKey, group, subtab, type: 'text',
+          label: this.uiText('Default model', '默认模型'),
           description: modelHint,
           value: modelValue,
         });
       const effortKey = `panel.defaultEffort.${agent}`;
       const effortValue = prefs.defaultEffortByAgent?.[agent] ?? '';
       const effortChoices = this.agentChoicesFor(agent, 'thought_level');
-      const effortLabel = this.uiText(`${agent} default effort`, `${agent} 默认推理强度`);
       const effortHint = this.uiText(
         'Empty = the agent default. Enter an effort id.',
         '留空 = 使用 Agent 自身默认值。输入推理强度 ID。',
       );
       rows.push(effortChoices
         ? {
-          key: effortKey, group: 'chat', type: 'select', indent: true,
-          label: effortLabel,
+          key: effortKey, group, subtab, type: 'select',
+          label: this.uiText('Default effort', '默认推理强度'),
           value: effortValue,
           options: effortChoices,
         }
         : {
-          key: effortKey, group: 'chat', type: 'text', indent: true,
-          label: effortLabel,
+          key: effortKey, group, subtab, type: 'text',
+          label: this.uiText('Default effort', '默认推理强度'),
           description: effortHint,
           value: effortValue,
         });
+      const version = this.adapterVersionItem(agent);
+      if (version) { rows.push(version); }
+      if (getAgentKind(agent) === 'codex') {
+        const titleValue = String(config.get<string>('sessionTitleModel') ?? '').trim();
+        rows.push({
+          key: 'vac.sessionTitleModel',
+          group,
+          subtab,
+          type: 'select',
+          label: this.uiText('Session title model', '会话标题模型'),
+          description: this.uiText(
+            'Model used by the Codex adapter to auto-generate session titles from the first message. Options come from Agent → Agent default models; leave empty to use the adapter default (gpt-5.6-luna).',
+            'Codex 适配器根据首条消息自动生成会话标题所用的模型；选项来自 Agent → Agent 默认模型；留空使用适配器默认值（gpt-5.6-luna）。',
+          ),
+          value: titleValue,
+          options: this.sessionTitleModelOptions(customModels, titleValue),
+          ...this.configScope('vac.sessionTitleModel', 'ide'),
+        });
+        rows.push({
+          key: 'vac.sessionTitleSourceMaxChars',
+          group,
+          subtab,
+          type: 'number',
+          label: this.uiText('Session title max input chars', '会话标题输入最大字符数'),
+          description: this.uiText(
+            'Maximum characters of the first user message sent to the Codex title model.',
+            '发送给 Codex 标题模型的用户首条消息最大字符数。',
+          ),
+          value: config.get<number>('sessionTitleSourceMaxChars', 4000),
+          min: 100,
+          max: 20000,
+          step: 100,
+          ...this.configScope('vac.sessionTitleSourceMaxChars', 'ide'),
+        });
+      }
     }
-    // 这一族都是面板 UiPrefs（globalState），不是 VS Code 配置。
-    for (const row of rows) { row.scope = 'panel'; }
+    // 默认模型 / 推理强度是面板 UiPrefs（globalState），不是 VS Code 配置。
+    for (const row of rows) {
+      if (row.key.startsWith('panel.')) { row.scope = 'panel'; }
+    }
     return rows;
   }
 
@@ -6212,11 +6268,36 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     return out.length > 1 ? out : null;
   }
 
+  /** 设置面板的左侧导航顺序（Agent 页内部再用子页签分 Common / 各 Agent）。 */
+  private settingsGroups(): Array<{ id: string; label: string }> {
+    return [
+      { id: 'general', label: 'General' },
+      { id: 'chat', label: 'Chat' },
+      { id: 'appearance', label: 'Appearance' },
+      { id: 'shortcuts', label: 'Shortcuts' },
+      { id: 'agents', label: 'Agents' },
+      { id: 'advanced', label: 'Advanced' },
+    ];
+  }
+
+  /** Agents 页顶部的子页签：Common + 每个已配置 Agent（后续新 Agent 自动追加）。 */
+  private settingsAgentTabs(): Array<{ id: string; label: string; kind?: string; common?: boolean }> {
+    const tabs: Array<{ id: string; label: string; kind?: string; common?: boolean }> = [
+      { id: 'common', label: 'Common', common: true },
+    ];
+    for (const agent of getAgentNames()) {
+      tabs.push({ id: `agent:${agent}`, label: agent, kind: getAgentKind(agent) });
+    }
+    return tabs;
+  }
+
   private postSettings(): void {
     if (this.attachedCount === 0) { return; }
     this.post({
       type: 'settings', items: this.settingsItems(), language: this.uiLanguage(),
       about: { version: readPackageVersion() || '—' },
+      groups: this.settingsGroups(),
+      agentTabs: this.settingsAgentTabs(),
     });
   }
 
@@ -6407,6 +6488,14 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         this.postAgentChoices();
         break;
       }
+      case 'vac.sessionTitleModel':
+        await this.writeConfigSetting('vac.sessionTitleModel', String(value ?? '').trim().slice(0, 200), 'ide');
+        break;
+      case 'vac.sessionTitleSourceMaxChars':
+        await this.writeConfigSetting(
+          'vac.sessionTitleSourceMaxChars', clampNumber(value, 100, 20000, 4000), 'ide',
+        );
+        break;
       case 'vac.restoreSessionsOnOpen':
         await this.writeConfigSetting('vac.restoreSessionsOnOpen', resolveRestoreChoice(value), 'ide');
         this.postRestorePref();
