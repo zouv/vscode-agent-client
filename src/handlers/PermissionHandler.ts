@@ -1,6 +1,6 @@
 import { withCancellationToken } from '../utils/CancellationToken';
 import * as vscode from 'vscode';
-import type { RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk';
+import type { RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable';
 
 import { log } from '../utils/Logger';
 import type { PermissionBridge } from './PermissionBridge';

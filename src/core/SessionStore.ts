@@ -1,4 +1,4 @@
-import type { AvailableCommand, SessionConfigOption } from '@agentclientprotocol/sdk';
+import type { AvailableCommand, SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 
 import type { SessionCloseReason, SessionInfo } from './types';
 

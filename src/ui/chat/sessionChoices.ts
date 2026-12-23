@@ -9,7 +9,7 @@
 // 是这块逻辑里唯一会出错的部分，而它在编排器里没法单测；
 // · 抽成纯函数后可以用真实载荷直接钉住（见 src/test/chat-panel.test.ts）。
 // 宿主只负责**缓存**与**发帖**（见 ChatPanelHost.syncChoices）。
-import type { SessionConfigOption, SessionModeState } from '@agentclientprotocol/sdk';
+import type { SessionConfigOption, SessionModeState } from '@agentclientprotocol/sdk/unstable';
 
 /** One config option's current selection, in display-ready form. */
 export interface ChoiceValue {

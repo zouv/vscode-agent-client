@@ -3,7 +3,7 @@ import type {
   InitializeResponse,
   SessionConfigOption,
   SessionModeState,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 export interface SessionModelState {
   currentModelId: string;

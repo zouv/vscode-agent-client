@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { SessionInfo as ProtocolSessionInfo } from '@agentclientprotocol/sdk';
+import type { SessionInfo as ProtocolSessionInfo } from '@agentclientprotocol/sdk/unstable';
 
 import { baseAgentName, getAgentConfig, getAgentKind, getAgentNames } from '../config/AgentConfig';
 import type { SessionHistoryStore, PersistedSessionEntry } from '../core/SessionHistoryStore';

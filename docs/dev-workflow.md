@@ -209,7 +209,9 @@ npm test                             # claude: npm run test:run && npm run check
 git push origin main
 ```
 
-同步后回到本仓库跑 `node scripts/probe-agent-init.mjs --agent "npx -y github:zouv/<repo>#main" --session`，确认握手/能力没有回退；再用 `npm run dev:host` 做一次真机验收。
+同步后更新本仓库 `src/core/AdapterPins.ts` 中对应的 `version` 与 `commit`（完整 40 位 SHA，取 fork `main` 的合并提交），这是插件判断本地适配器缓存是否过期的唯一依据；用户升级插件后下次连接会自动卸载旧缓存并按固定 commit 重装，无需联网查版本。
+
+再回到本仓库跑 `node scripts/probe-agent-init.mjs --agent "npx -y github:zouv/<repo>#main" --session`，确认握手/能力没有回退；再用 `npm run dev:host` 做一次真机验收。
 
 > `zouv/codex-acp` 的 `package.json` 必须保留 `"prepare": "npm run build"`——`dist/` 不入库，npm 从 GitHub 安装时靠 `prepare` 现场构建，否则 `npx github:` 找不到 `dist/index.js`。
 >

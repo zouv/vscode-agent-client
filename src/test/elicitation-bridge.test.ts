@@ -8,7 +8,7 @@
 // `npx mocha --ui tdd out/test/elicitation-bridge.test.js` 就能跑。
 import * as assert from 'assert';
 
-import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk';
+import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk/unstable';
 
 import {
   ElicitationBridge,

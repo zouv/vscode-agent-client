@@ -3,7 +3,7 @@
 // ToolCallUpdate 的 `content` / `locations` 是**整体替换**而非合并（SDK 文档明写），
 // `title` / `status` 是 string|null，null 表示「保留原值」。
 // 平坦映射（toolCallId → 调用）永远是地面真相；嵌套关系由 Phase 4 的 NestingStrategy 事后推断。
-import type { ToolCall, ToolCallStatus, ToolCallUpdate, ToolKind } from '@agentclientprotocol/sdk';
+import type { ToolCall, ToolCallStatus, ToolCallUpdate, ToolKind } from '@agentclientprotocol/sdk/unstable';
 
 import { boundedPayload } from '../../../utils/BoundedPayload';
 

@@ -19,7 +19,7 @@ import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
   ToolKind,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import { log } from '../utils/Logger';
 

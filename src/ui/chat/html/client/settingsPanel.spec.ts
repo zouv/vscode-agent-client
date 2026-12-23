@@ -814,3 +814,19 @@ describe('settings panel: language', () => {
     expect(panel.elements.settingsBody.querySelector('.settings-action')!.textContent).toBe('Edit…');
   });
 });
+
+describe('settings panel: about footer', () => {
+  it('renders Version at the bottom of the nav, not as a settings row', () => {
+    const panel = makePanel([]);
+    panel.NS.settingsPanel.setItems([
+      { key: 'panel.language', group: 'general', label: 'Language', type: 'select', value: 'en', options: [] },
+    ], 'en', { version: '1.2.3' });
+    const about = panel.elements.settingsNav.querySelector('.settings-about');
+    expect(about).not.toBeNull();
+    expect(about!.textContent).toContain('Version');
+    expect(about!.textContent).toContain('1.2.3');
+    expect(about!.textContent).not.toContain('Author');
+    expect(panel.elements.settingsNav.childNodes[panel.elements.settingsNav.childNodes.length - 1]).toBe(about);
+    expect(panel.elements.settingsBody.textContent).not.toContain('1.2.3');
+  });
+});

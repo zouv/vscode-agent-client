@@ -3,13 +3,40 @@ import { withDeadline } from '../utils/AsyncDeadline';
 import { Readable, Writable } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import {
-  ClientSideConnection,
+  client as createClient,
   PROTOCOL_VERSION,
   ndJsonStream,
-  type Agent,
+  type AuthenticateRequest,
+  type AuthenticateResponse,
+  type CancelNotification,
+  type ClientConnection,
+  type ClientContext,
+  type CloseSessionRequest,
+  type DeleteSessionRequest,
+  type ForkSessionRequest,
+  type ForkSessionResponse,
+  type InitializeRequest,
   type InitializeResponse,
+  type ListSessionsRequest,
+  type ListSessionsResponse,
+  type LoadSessionRequest,
+  type LoadSessionResponse,
+  type LogoutRequest,
+  type LogoutResponse,
+  type NewSessionRequest,
+  type NewSessionResponse,
+  type PromptRequest,
+  type PromptResponse,
+  type ResumeSessionRequest,
+  type ResumeSessionResponse,
+  type RewindSessionRequest,
+  type RewindSessionResponse,
+  type SetSessionConfigOptionRequest,
+  type SetSessionConfigOptionResponse,
+  type SetSessionModeRequest,
+  type SetSessionModeResponse,
   type Stream,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import { ElicitationHandler } from '../handlers/ElicitationHandler';
 import type { ElicitationBridge } from '../handlers/ElicitationBridge';
@@ -22,9 +49,84 @@ import { log, logError, logTraffic } from '../utils/Logger';
 import { readPackageVersion } from '../utils/BuildInfo';
 import { AcpClientImpl } from './AcpClientImpl';
 
+/** The subset of ACP agent methods the client calls, over the SDK v2 client connection. */
+export interface AcpConnection {
+  readonly signal: AbortSignal;
+  initialize(params: InitializeRequest): Promise<InitializeResponse>;
+  newSession(params: NewSessionRequest): Promise<NewSessionResponse>;
+  loadSession(params: LoadSessionRequest): Promise<LoadSessionResponse>;
+  resumeSession(params: ResumeSessionRequest): Promise<ResumeSessionResponse>;
+  unstable_forkSession(params: ForkSessionRequest): Promise<ForkSessionResponse>;
+  rewindSession(params: RewindSessionRequest): Promise<RewindSessionResponse | void>;
+  prompt(params: PromptRequest): Promise<PromptResponse>;
+  cancel(params: CancelNotification): Promise<void>;
+  setSessionMode(params: SetSessionModeRequest): Promise<SetSessionModeResponse>;
+  setSessionConfigOption(params: SetSessionConfigOptionRequest): Promise<SetSessionConfigOptionResponse>;
+  listSessions(params: ListSessionsRequest): Promise<ListSessionsResponse>;
+  deleteSession(params: DeleteSessionRequest): Promise<void>;
+  closeSession(params: CloseSessionRequest): Promise<void>;
+  authenticate(params: AuthenticateRequest): Promise<AuthenticateResponse>;
+  logout(params: LogoutRequest): Promise<LogoutResponse>;
+  extMethod(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>>;
+}
+
+class AcpConnectionHandle implements AcpConnection {
+  constructor(private readonly ctx: ClientContext, private readonly connection: ClientConnection) {}
+
+  get signal(): AbortSignal { return this.connection.signal; }
+  initialize(params: InitializeRequest): Promise<InitializeResponse> {
+    return this.ctx.request('initialize', params);
+  }
+  newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
+    return this.ctx.request('session/new', params);
+  }
+  loadSession(params: LoadSessionRequest): Promise<LoadSessionResponse> {
+    return this.ctx.request('session/load', params) as Promise<LoadSessionResponse>;
+  }
+  resumeSession(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    return this.ctx.request('session/resume', params);
+  }
+  unstable_forkSession(params: ForkSessionRequest): Promise<ForkSessionResponse> {
+    return this.ctx.request('session/fork', params);
+  }
+  rewindSession(params: RewindSessionRequest): Promise<RewindSessionResponse | void> {
+    return this.ctx.request('session/rewind', params);
+  }
+  prompt(params: PromptRequest): Promise<PromptResponse> {
+    return this.ctx.request('session/prompt', params);
+  }
+  cancel(params: CancelNotification): Promise<void> {
+    return this.ctx.notify('session/cancel', params);
+  }
+  setSessionMode(params: SetSessionModeRequest): Promise<SetSessionModeResponse> {
+    return this.ctx.request('session/set_mode', params);
+  }
+  setSessionConfigOption(params: SetSessionConfigOptionRequest): Promise<SetSessionConfigOptionResponse> {
+    return this.ctx.request('session/set_config_option', params);
+  }
+  listSessions(params: ListSessionsRequest): Promise<ListSessionsResponse> {
+    return this.ctx.request('session/list', params);
+  }
+  deleteSession(params: DeleteSessionRequest): Promise<void> {
+    return this.ctx.request('session/delete', params).then(() => undefined);
+  }
+  closeSession(params: CloseSessionRequest): Promise<void> {
+    return this.ctx.request('session/close', params).then(() => undefined);
+  }
+  authenticate(params: AuthenticateRequest): Promise<AuthenticateResponse> {
+    return this.ctx.request('authenticate', params);
+  }
+  logout(params: LogoutRequest): Promise<LogoutResponse> {
+    return this.ctx.request('logout', params);
+  }
+  extMethod(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.ctx.request(method, params);
+  }
+}
+
 export interface ConnectionInfo {
   agentId: string;
-  connection: ClientSideConnection;
+  connection: AcpConnection;
   client: AcpClientImpl;
   initResponse: InitializeResponse;
   terminals: TerminalHandler;
@@ -96,10 +198,19 @@ export class ConnectionManager {
       sessionUpdate: this.sessionUpdates,
       elicitation: new ElicitationHandler(this.elicitationBridge),
     }, agentId);
-    const connection = new ClientSideConnection((agent: Agent) => {
-      client.setAgent(agent);
-      return client;
-    }, stream);
+    const app = createClient({ name: 'vscode-agent-client' })
+      .onRequest('session/request_permission', ctx => client.requestPermission(ctx.params))
+      .onRequest('fs/read_text_file', ctx => client.readTextFile(ctx.params))
+      .onRequest('fs/write_text_file', ctx => client.writeTextFile(ctx.params))
+      .onRequest('terminal/create', ctx => client.createTerminal(ctx.params))
+      .onRequest('terminal/output', ctx => client.terminalOutput(ctx.params))
+      .onRequest('terminal/release', ctx => client.releaseTerminal(ctx.params))
+      .onRequest('terminal/wait_for_exit', ctx => client.waitForTerminalExit(ctx.params))
+      .onRequest('terminal/kill', ctx => client.killTerminal(ctx.params))
+      .onRequest('elicitation/create', ctx => client.createElicitation(ctx.params))
+      .onNotification('session/update', ctx => client.sessionUpdate(ctx.params));
+    const rawConnection = app.connect(stream);
+    const connection = new AcpConnectionHandle(rawConnection.agent, rawConnection);
 
     try {
       const configured = vscode.workspace.getConfiguration('vac').get<number>('connectionTimeoutMs', 60_000);
@@ -119,7 +230,14 @@ export class ConnectionManager {
           // The composer renders boolean options; without this agents must not send any.
           // Declaring compaction makes Claude replay a compact summary as
           // `compaction_update` instead of a user_message_chunk (a 64KB user bubble).
-          session: { configOptions: { boolean: {} }, compaction: {} },
+          // Cursors + rewind opt in to the unstable `cursor_update` / `session_rewound`
+          // updates and the in-place `session/rewind` method.
+          session: {
+            configOptions: { boolean: {} },
+            compaction: {},
+            cursors: {},
+            rewind: {},
+          },
           // [CUSTOM- Agent map (2026-11-09): the adapter then enriches every
           // `subagent_update` with `_meta["vac/agentMap"]` (times, tokens, tool count,
           // summary). Without it the map still works from the RFD body, just sparser.

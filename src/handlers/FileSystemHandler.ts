@@ -5,7 +5,7 @@ import type {
   ReadTextFileResponse,
   WriteTextFileRequest,
   WriteTextFileResponse,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import { log, logError } from '../utils/Logger';
 import { sliceLines } from './FileSlice';

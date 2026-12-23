@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { ChildProcess } from 'node:child_process';
-import type { CreateElicitationRequest, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk';
+import type { CreateElicitationRequest, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable';
 
 import { AcpClientImpl, type ClientHandlers } from '../core/AcpClientImpl';
 import { AgentConnector } from '../core/AgentConnector';

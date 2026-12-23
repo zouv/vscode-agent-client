@@ -1,7 +1,7 @@
 // 新 Chat 面板（Claude Code 优先）与面板路由层：新增文件。
 // ContentBlock → 可序列化视图模型。旧面板只读 `.text`，把 image / audio / resource_link /
 // resource 全部静默丢弃；这里保留全部 5 种类型，交给 webview 分别渲染。
-import type { ContentBlock } from '@agentclientprotocol/sdk';
+import type { ContentBlock } from '@agentclientprotocol/sdk/unstable';
 import { fileURLToPath } from 'node:url';
 
 /** Serializable rendering of an ACP {@link ContentBlock}. */

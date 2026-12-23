@@ -25,11 +25,11 @@ import * as os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import * as vscode from 'vscode';
 
-import type { SessionNotification } from '@agentclientprotocol/sdk';
+import type { SessionNotification } from '@agentclientprotocol/sdk/unstable';
 
-import type { PromptResponse, SessionConfigOption, AvailableCommand } from '@agentclientprotocol/sdk';
+import type { PromptResponse, SessionConfigOption, AvailableCommand } from '@agentclientprotocol/sdk/unstable';
 // [CUSTOM- The background-form test builds a real AskUserQuestion request.
-import type { CreateElicitationRequest } from '@agentclientprotocol/sdk';
+import type { CreateElicitationRequest } from '@agentclientprotocol/sdk/unstable';
 
 import { AgentManager } from '../core/AgentManager';
 import { ConnectionManager, type ConnectionInfo } from '../core/ConnectionManager';
@@ -8166,6 +8166,61 @@ suite('chat panel: Rewind to a user message', () => {
     assert.strictEqual(manager.getSession('dummy-session'), undefined, 'the old tab retires');
     const ready = harness.surface.sent.find(m => m.type === 'rewindReady') as { text?: string } | undefined;
     assert.strictEqual(ready?.text, 'my question', 'the question goes back to the composer');
+  });
+
+  test('rewinds in place when a rewind cursor is available, keeping the session', async () => {
+    const handler = new SessionUpdateHandler();
+    const rewinds: Array<{ sessionId: string; cursorId: string }> = [];
+    let activeHandler = handler;
+    class InPlaceManager extends RewindManager {
+      override async rewindSession(sessionId: string, cursorId: string): Promise<void> {
+        rewinds.push({ sessionId, cursorId });
+        activeHandler.handleUpdate({
+          sessionId,
+          update: { sessionUpdate: 'session_rewound', cursorId },
+        } as never);
+      }
+    }
+    const manager = new InPlaceManager(new AgentManager(), new ConnectionManager(handler), handler);
+    const harness = makeHarness('dummy-session', 'Claude Code', internal => {
+      activeHandler = internal;
+      return manager;
+    });
+    const transcripts = (harness.host as any).transcripts;
+    transcripts.ensureSession('dummy-session', 'Claude Code');
+    transcripts.appendAssistantChunk('dummy-session', 'first reply', 'msg-a');
+    transcripts.appendUser('dummy-session', 'keep me', undefined, 'msg-u1');
+    transcripts.appendAssistantChunk('dummy-session', 'second reply', 'msg-b');
+    const target = transcripts.appendUser('dummy-session', 'my question', undefined, 'msg-u2');
+    transcripts.appendAssistantChunk('dummy-session', 'later reply', 'msg-c');
+    harness.handler.handleUpdate({
+      sessionId: 'dummy-session',
+      update: {
+        sessionUpdate: 'cursor_update',
+        cursorId: 'before:msg-u2',
+        capabilities: { fork: {}, rewind: {} },
+        anchor: { type: 'user_message', messageId: 'msg-u2', position: 'before' },
+      },
+    } as never);
+    harness.surface.sent.length = 0;
+
+    harness.host.onMessage({ type: 'rewindTo', sessionId: 'dummy-session', entryId: target!.id });
+    await until(() => rewinds.length > 0);
+    await until(() => harness.surface.sent.some(m => m.type === 'rewindReady'));
+
+    assert.deepStrictEqual(rewinds, [{ sessionId: 'dummy-session', cursorId: 'before:msg-u2' }]);
+    assert.deepStrictEqual(manager.forks, [], 'no fork is created for an in-place rewind');
+    assert.ok(manager.getSession('dummy-session'), 'the same session id stays alive');
+    assert.deepStrictEqual(
+      transcripts.peekEntries('dummy-session').map((entry: any) => entry.text),
+      ['first reply', 'keep me', 'second reply'],
+    );
+    const ready = harness.surface.sent.find(m => m.type === 'rewindReady') as {
+      text?: string; snapshot?: { entries: Array<{ kind: string }> } | null;
+    } | undefined;
+    assert.strictEqual(ready?.text, 'my question', 'the removed question goes back to the composer');
+    assert.ok(ready?.snapshot, 'the in-place rewind sends the truncated snapshot');
+    assert.strictEqual(ready?.snapshot?.entries.length, 3);
   });
 
   test('a running turn refuses to rewind instead of cancelling it under the user', async () => {

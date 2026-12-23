@@ -62,20 +62,29 @@ function versionPart(): string {
   return version === '' ? `v${UNKNOWN}` : `v${version}`;
 }
 
-/** 从 __dirname 往上最多两级找 package.json —— 兼容 dist/（esbuild 单文件）与 out/**（tsc 产物）。 */
-export function readPackageVersion(): string {
+function readPackageJson(): { version?: unknown; dependencies?: Record<string, unknown> } | null {
   try {
     for (const hops of [['..'], ['..', '..']]) {
       try {
         const raw = readFileSync(join(__dirname, ...hops, 'package.json'), 'utf8');
-        const parsed = JSON.parse(raw) as { name?: unknown; version?: unknown };
-        if (typeof parsed.name === 'string' && typeof parsed.version === 'string') {
-          return parsed.version;
-        }
+        const parsed = JSON.parse(raw) as { name?: unknown; version?: unknown; dependencies?: Record<string, unknown> };
+        if (typeof parsed.name === 'string' && typeof parsed.version === 'string') { return parsed; }
       } catch { /* 这一级没有/不是包描述，试下一级 */ }
     }
   } catch { /* 读不动就算了 */ }
-  return '';
+  return null;
+}
+
+/** 从 __dirname 往上最多两级找 package.json —— 兼容 dist/（esbuild 单文件）与 out/**（tsc 产物）。 */
+export function readPackageVersion(): string {
+  const parsed = readPackageJson();
+  return typeof parsed?.version === 'string' ? parsed.version : '';
+}
+
+/** The declared dependency range/version from the extension's package.json. */
+export function readPackageDependency(name: string): string {
+  const value = readPackageJson()?.dependencies?.[name];
+  return typeof value === 'string' ? value : '';
 }
 
 function injectedGit(): string {

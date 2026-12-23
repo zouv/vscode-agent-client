@@ -11,7 +11,12 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "sourceMap": true,
-    "moduleResolution": "node"
+    "moduleResolution": "node",
+    "baseUrl": ".",
+    "paths": {
+      "@agentclientprotocol/sdk": ["node_modules/@agentclientprotocol/sdk/dist/v1/stable/acp.d.ts"],
+      "@agentclientprotocol/sdk/unstable": ["node_modules/@agentclientprotocol/sdk/dist/v1/unstable/acp.d.ts"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "out"]

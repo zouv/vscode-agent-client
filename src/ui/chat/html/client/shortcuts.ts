@@ -102,6 +102,16 @@ export const shortcutsClient = `
     return event.code === 'KeyJ' ? 1 : -1;
   }
 
+  /** F in the message panel toggles Following (Tail), same as clicking the Tail button. */
+  function transcriptFollowKey(event) {
+    if (!event || event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.key === 'Dead'
+        || (event.getModifierState && event.getModifierState('AltGraph'))) { return false; }
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) { return false; }
+    if (event.code !== 'KeyF') { return false; }
+    return focusIn(event, '#messages') && !editableFocus(event);
+  }
+
   /**
    * [CUSTOM- 固定功能键：F2 重命名会话 / F3 会话历史 / F4 目录地址栏。
    * 它们是无修饰的属性键，不进可配置快捷键表（设置录制器只收带修饰的组合）。
@@ -193,6 +203,12 @@ export const shortcutsClient = `
       return;
     }
     if (blocked(event)) { return; }
+    if (transcriptFollowKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat && NS.tail && NS.tail.toggle) { NS.tail.toggle(); }
+      return;
+    }
     var lineDirection = transcriptScrollDirection(event);
     if (lineDirection) {
       event.preventDefault();

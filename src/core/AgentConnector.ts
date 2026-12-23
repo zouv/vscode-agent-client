@@ -1,4 +1,4 @@
-import type { AgentCapabilities } from '@agentclientprotocol/sdk';
+import type { AgentCapabilities } from '@agentclientprotocol/sdk/unstable';
 
 import { abortable } from '../utils/Abortable';
 import { DeadlineExceededError, withDeadline } from '../utils/AsyncDeadline';
@@ -171,6 +171,11 @@ export class AgentConnector {
     const config = getAgentConfig(agentName);
     if (!config) { throw new Error(`Unknown agent: ${agentName}.`); }
 
+    const refresh = this.agents.refreshRuntimeIfStale(agentName, config, attempt.controller.signal);
+    if (refresh) { await refresh; }
+    if (attempt.controller.signal.aborted || this.disposed) {
+      throw new Error('Agent connection cancelled.');
+    }
     const instance = this.agents.spawnAgent(agentName, config, preferredCwd || this.hooks.resolveCwd());
     attempt.agentId = instance.id;
     let conn: ConnectionInfo;

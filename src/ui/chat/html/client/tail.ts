@@ -149,6 +149,16 @@ export const tailClient = `
     persist();
   }
 
+  /** 与点 Tail 按钮同一条路：翻转当前会话的跟随状态（F 键也从这里走）。 */
+  function toggle() {
+    var on = !enabledFor(currentSessionId);
+    // 与 Times 同一条语义：记到这个会话名下，同时成为默认值（新会话沿用最后一次拨的值）。
+    fallback = on;
+    if (currentSessionId) { bySession[currentSessionId] = on; }
+    apply(true);
+    persist();
+  }
+
   function init() {
     toggleEl = NS.dom.qs('tailBtn');
     if (toggleEl && NS.icons && NS.icons.icon) {
@@ -159,14 +169,7 @@ export const tailClient = `
     }
     apply(false);
     if (toggleEl) {
-      toggleEl.addEventListener('click', function () {
-        var on = !enabledFor(currentSessionId);
-        // 与 Times 同一条语义：记到这个会话名下，同时成为默认值（新会话沿用最后一次拨的值）。
-        fallback = on;
-        if (currentSessionId) { bySession[currentSessionId] = on; }
-        apply(true);
-        persist();
-      });
+      toggleEl.addEventListener('click', toggle);
     }
   }
 
@@ -179,6 +182,7 @@ export const tailClient = `
     cancelFromScroll: cancelFromScroll,
     cancelFromRestore: cancelFromRestore,
     resumeFromJump: resumeFromJump,
+    toggle: toggle,
     isOn: function () { return enabledFor(currentSessionId); }
   };
 })(window.__vac = window.__vac || {});

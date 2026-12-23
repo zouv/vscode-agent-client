@@ -7100,17 +7100,45 @@ suite('chat client logic: connect card (stub DOM, )', () => {
     assert.strictEqual(els.stateError.textContent, 'boom');
   });
 
-  test('a slow start loosens the button instead of claiming failure', () => {
+  test('a slow connecting phase shows a neutral hint and re-arms the button', () => {
     const { NS, els, timers } = cardWith();
     NS.stateCard.beginConnect(false);
     const watch = withDelay(timers, 45000);
     assert.strictEqual(watch.length, 1);
     watch[0].fn();
-    // npx downloading for minutes is not an error: saying "failed" would be a lie the
-    // user acts on. The button comes back so they CAN retry, and the text says why.
-    assert.strictEqual(NS.stateCard.isConnecting(), false);
+    // A slow handshake is not a failure: keep the spinner, enable the button, and put
+    // the explanation in the hint instead of a red error line.
+    assert.strictEqual(NS.stateCard.phase(), 'connecting');
+    assert.strictEqual(NS.stateCard.isConnecting(), true);
     assert.strictEqual(els.emptyConnect.disabled, false);
-    assert.ok(els.stateError.textContent.startsWith('Still starting'), els.stateError.textContent);
+    assert.strictEqual(els.emptyConnect.textContent, 'Try again');
+    assert.strictEqual(els.stateError.hidden, true);
+    assert.ok(els.stateHint.textContent.startsWith('Still starting'), els.stateHint.textContent);
+  });
+
+  test('adapter download is a separate preparing phase with progress and no slow-start error', () => {
+    const { NS, els, timers } = cardWith();
+    NS.stateCard.onConnection({
+      type: 'connection', state: 'preparing',
+      detail: 'Updating Claude Code adapter 0.109.0 to 0.119.2...',
+    });
+    assert.strictEqual(NS.stateCard.phase(), 'preparing');
+    assert.strictEqual(els.stateTitle.textContent, 'Preparing Claude Code…');
+    assert.ok(els.stateHint.textContent.startsWith('Updating Claude Code adapter 0.109.0 to 0.119.2...'));
+    assert.strictEqual(els.stateBusy.hidden, false);
+    assert.strictEqual(els.emptyConnect.disabled, true);
+    assert.strictEqual(els.emptyConnect.textContent, 'Preparing…');
+    assert.strictEqual(els.stateError.hidden, true);
+    assert.strictEqual(withDelay(timers, 45000).length, 0, 'no slow-start timer while preparing');
+
+    NS.stateCard.onConnection({
+      type: 'connection', state: 'preparing',
+      detail: 'Download failed (network error). Retrying in 5s... (attempt 2)',
+    });
+    assert.ok(els.stateHint.textContent.startsWith('Download failed (network error). Retrying in 5s... (attempt 2)'));
+
+    NS.stateCard.onConnection({ type: 'connection', state: 'connected' });
+    assert.strictEqual(NS.stateCard.phase(), 'ready');
   });
 
   test('the switch persists through the host and follows it back', () => {

@@ -931,6 +931,8 @@ export function styles(): string {
      所以这里不需要任何 JS。 */
   body[data-phase="disconnected"] #timeToggle,
   body[data-phase="disconnected"] #tailBtn,
+  body[data-phase="preparing"] #timeToggle,
+  body[data-phase="preparing"] #tailBtn,
   body[data-phase="connecting"] #timeToggle,
   body[data-phase="connecting"] #tailBtn { display: none; }
 
@@ -981,9 +983,9 @@ export function styles(): string {
       var(--vscode-focusBorder, var(--vscode-textLink-foreground, #4daafc)), transparent);
     z-index: 1;
   }
-  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="connecting"]) .tail-fade { opacity: 0.14; }
-  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="connecting"]) .messages-column::after,
-  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="connecting"]) .messages-column::before { opacity: 0.95; }
+  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="preparing"]):not([data-phase="connecting"]) .tail-fade { opacity: 0.14; }
+  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="preparing"]):not([data-phase="connecting"]) .messages-column::after,
+  body[data-tail="on"][data-messages-scroll="on"]:not([data-composer="off"]):not([data-phase="disconnected"]):not([data-phase="preparing"]):not([data-phase="connecting"]) .messages-column::before { opacity: 0.95; }
   /* --- Conversation rail () ------------------------- */
   /* 左侧引导条：轮次大点 + 步骤小点，随内容滚动（track 由 JS 做 translateY(-scrollTop)）。
      注意本元素**不能**写 display——hidden 属性靠文件顶部的 [hidden]{display:none!important}
@@ -3008,6 +3010,7 @@ export function styles(): string {
      顺带的好处：display: none 会让 ResizeObserver 把 --vac-composer-h 归零，消息区于是不再
      为一条并不存在的底栏留出底部空白。 */
   body[data-phase="disconnected"] .composer,
+  body[data-phase="preparing"] .composer,
   body[data-phase="connecting"] .composer,
   /* [CUSTOM- 连上了但没有会话/草稿（真正的空态）也藏底栏：露一个灰置的框只会让人
      以为它坏了。data-composer 由 composer.refreshControls 按「有没有会话或草稿」写。 */
@@ -3786,6 +3789,13 @@ export function styles(): string {
     background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
     color: var(--vscode-list-activeSelectionForeground, inherit);
   }
+  .settings-about {
+    margin-top: auto; padding: 8px 4px 2px; border-top: 1px solid var(--vscode-panel-border);
+    display: flex; flex-direction: column; gap: 2px;
+    font-size: 0.8em; color: var(--vscode-descriptionForeground);
+  }
+  .settings-about-row { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+  .settings-about-value { text-align: right; overflow-wrap: anywhere; color: var(--vscode-foreground); }
   .settings-body { flex: 1 1 auto; min-width: 0; padding: 12px 16px; overflow-y: auto; }
   .settings-row {
     display: grid; grid-template-columns: minmax(0, 1fr) var(--settings-value-width);

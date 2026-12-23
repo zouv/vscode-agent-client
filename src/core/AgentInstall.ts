@@ -19,10 +19,48 @@ export interface InstalledAgent {
   entry: string;
   version?: string;
   installedAt: number;
+  /** Resolved commit of a GitHub spec at install time, used to detect a moved branch. */
+  revision?: string;
 }
 
 /** 本地安装超过这个时间就认为过期：下一轮启动先走 npx，同时后台刷新。 */
 export const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface GithubSpecInfo {
+  owner: string;
+  repo: string;
+  /** Branch, tag or commit from `#ref` (defaults to HEAD, the repo's default branch). */
+  ref: string;
+  /** A 40-hex commit cannot move, so it needs no remote freshness check. */
+  pinned: boolean;
+}
+
+/**
+ * Parse the GitHub specs `npx` accepts (`github:owner/repo#ref`, `https://github.com/...`).
+ * npm ranges, local paths and other hosts return null.
+ */
+export function githubSpecInfo(spec: string): GithubSpecInfo | null {
+  let rest = spec.trim();
+  if (rest.startsWith('git+')) { rest = rest.slice(4); }
+  let body: string;
+  if (rest.startsWith('github:')) {
+    body = rest.slice('github:'.length);
+  } else if (/^https?:\/\/github\.com\//i.test(rest)) {
+    body = rest.replace(/^https?:\/\/github\.com\//i, '');
+  } else {
+    return null;
+  }
+  const hash = body.indexOf('#');
+  let ref = hash >= 0 ? body.slice(hash + 1) : '';
+  let repoPart = hash >= 0 ? body.slice(0, hash) : body;
+  if (repoPart.endsWith('.git')) { repoPart = repoPart.slice(0, -4); }
+  const segments = repoPart.split('/').filter(Boolean);
+  if (segments.length < 2) { return null; }
+  const [owner, repo] = segments;
+  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) { return null; }
+  if (!ref) { ref = 'HEAD'; }
+  return { owner, repo, ref, pinned: /^[0-9a-f]{40}$/i.test(ref) };
+}
 
 export function npxSpecOf(command: string, args: string[]): NpxLaunch | null {
   const base = (command.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(cmd|exe|bat)$/, '');
@@ -44,25 +82,38 @@ export function installedMarkerPath(dir: string): string {
   return join(dir, 'vac-install.json');
 }
 
-/** 读不到 / spec 不匹配 / 入口已被删 / 过期 ⇒ null（调用方回退到 npx）。 */
-export function readInstalled(dir: string, spec: string, now = Date.now()): InstalledAgent | null {
+/** Read the install marker as-is (no spec / age / entry checks). */
+export function readInstalledMarker(dir: string): InstalledAgent | null {
   try {
     const marker = installedMarkerPath(dir);
     if (!existsSync(marker)) { return null; }
     const data = JSON.parse(readFileSync(marker, 'utf8')) as Partial<InstalledAgent>;
-    if (data.spec !== spec) { return null; }
+    if (typeof data.spec !== 'string') { return null; }
     if (typeof data.entry !== 'string' || !existsSync(data.entry)) { return null; }
     const installedAt = typeof data.installedAt === 'number' ? data.installedAt : 0;
-    if (now - installedAt > REFRESH_AFTER_MS) { return null; }
     return {
-      spec,
+      spec: data.spec,
       entry: data.entry,
       ...(typeof data.version === 'string' ? { version: data.version } : {}),
       installedAt,
+      ...(typeof data.revision === 'string' ? { revision: data.revision } : {}),
     };
   } catch {
     return null;
   }
+}
+
+/** 读不到 / spec 不匹配 / 入口已被删 / 过期 ⇒ null（调用方回退到 npx）。 */
+export function readInstalled(
+  dir: string,
+  spec: string,
+  now = Date.now(),
+  opts: { ignoreAge?: boolean } = {},
+): InstalledAgent | null {
+  const data = readInstalledMarker(dir);
+  if (!data || data.spec !== spec) { return null; }
+  if (!opts.ignoreAge && now - data.installedAt > REFRESH_AFTER_MS) { return null; }
+  return data;
 }
 
 export function writeInstalled(dir: string, data: InstalledAgent): void {

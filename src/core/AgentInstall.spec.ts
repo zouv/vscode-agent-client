@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   entryFromInstall,
+  githubSpecInfo,
   installDirFor,
   REFRESH_AFTER_MS,
   npxSpecOf,
@@ -73,6 +74,16 @@ describe('readInstalled', () => {
     expect(readInstalled(dir, 'github:x/y', 2000)?.entry).toBe(entry);
   });
 
+  it('preserves the resolved GitHub revision in the marker', () => {
+    const dir = tempDir();
+    const entry = join(dir, 'index.js');
+    writeFileSync(entry, '');
+    writeInstalled(dir, { spec: 'github:x/y#main', entry, installedAt: 1000, revision: 'abc123' });
+    expect(readInstalled(dir, 'github:x/y#main', 2000)?.revision).toBe('abc123');
+    expect(readInstalled(dir, 'github:x/y#main', 1000 + REFRESH_AFTER_MS + 1)).toBeNull();
+    expect(readInstalled(dir, 'github:x/y#main', 1000 + REFRESH_AFTER_MS + 1, { ignoreAge: true })?.revision).toBe('abc123');
+  });
+
   it('rejects a different spec, a missing entry, or an expired install', () => {
     const dir = tempDir();
     const entry = join(dir, 'index.js');
@@ -124,5 +135,28 @@ describe('entryFromInstall', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { nobin: 'nobin@1' } }));
     writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({ name: 'nobin', main: 'index.js' }));
     expect(entryFromInstall(dir, 'nobin@1')).toBeNull();
+  });
+});
+
+describe('githubSpecInfo', () => {
+  it('parses github: specs with and without a ref', () => {
+    expect(githubSpecInfo('github:zouv/claude-agent-acp#main')).toEqual({
+      owner: 'zouv', repo: 'claude-agent-acp', ref: 'main', pinned: false,
+    });
+    expect(githubSpecInfo('github:zouv/codex-acp')).toEqual({
+      owner: 'zouv', repo: 'codex-acp', ref: 'HEAD', pinned: false,
+    });
+    expect(githubSpecInfo('github:zouv/codex-acp#0123456789abcdef0123456789abcdef01234567')).toEqual({
+      owner: 'zouv', repo: 'codex-acp', ref: '0123456789abcdef0123456789abcdef01234567', pinned: true,
+    });
+  });
+
+  it('accepts https GitHub URLs and ignores npm ranges or other hosts', () => {
+    expect(githubSpecInfo('https://github.com/zouv/codex-acp.git#main')).toEqual({
+      owner: 'zouv', repo: 'codex-acp', ref: 'main', pinned: false,
+    });
+    expect(githubSpecInfo('@agentclientprotocol/codex-acp@2.17.0')).toBeNull();
+    expect(githubSpecInfo('/local/path')).toBeNull();
+    expect(githubSpecInfo('github:only-owner')).toBeNull();
   });
 });

@@ -134,7 +134,7 @@ Chat 面板子系统，新增侧边栏 Dashboard（用量统计）。细节见 `
 
 | # | 任务 | 说明 |
 |---|------|------|
-| P1-1 | Codex 链路端到端验证 | 🚧 2026-10-25：换新包、握手探针实测能力、API Key 认证 + 登出、`_meta` 终端输出渲染已完成；2026-11-19 默认切到 `github:zouv/codex-acp#main`（跟踪上游 2.8.0）并补齐 UI 侧差异（agent 文案、Fork/Rewind 门禁、自定义模型过滤、`/compact`、模型名回退）；**剩真机跑一轮带命令的会话**，并核对 `CodexUsageSource` 口径 |
+| P1-1 | Codex 链路端到端验证 | 🚧 2026-10-25：换新包、握手探针实测能力、API Key 认证 + 登出、`_meta` 终端输出渲染已完成；2026-11-19 默认切到 `github:zouv/codex-acp#main`（2026-12-23 同步到上游 2.17.0）并补齐 UI 侧差异（agent 文案、Fork/Rewind 门禁、自定义模型过滤、`/compact`、模型名回退）；**剩真机跑一轮带命令的会话**，并核对 `CodexUsageSource` 口径 |
 | P1-2 | 宿主实测验收 | `npm run dev:host` 目视验收 Dashboard 与聊天面板的渲染、统计数字是否对得上 |
 | P1-3 | 打包体积瘦身 | `dist/extension.js` 当前生产包约 1.71 MiB（2026-11-01），主要来自 ACP SDK 全量引入；评估按需引入或裁剪 |
 | ~~P1-4~~ | ~~首次发布~~ | ✅ 已完成（2026-10-12）：v1.0.1 已打 GitHub Release 并附 `.vsix`；市场发布见 P2-5 |
@@ -142,7 +142,7 @@ Chat 面板子系统，新增侧边栏 Dashboard（用量统计）。细节见 `
 | ~~P1-6~~ | ~~agent 差异收进 `AgentProfile`~~ | ✅ 2026-10-25：转录补全与嵌套策略按 kind（`transcriptStore` / `nesting`），不再按名字 |
 | ~~P1-7~~ | ~~终端与写文件健壮性~~ | ✅ 2026-11-01：shell-free argv、进程树回收、UTF-8 解码、释放资源；dirty 文档拒绝写入，clean 文档 WorkspaceEdit + save。终端输出保留到扩展销毁 |
 | P1-8 | 连接健壮性 | ✅ 2026-11-02：initialize 超时、有界退避 resume 恢复（不重发 prompt）、手动恢复去重、配置重载提示；取消/晚到防护、销毁、两桥、ownership 与 traffic 默认关闭。仅 resume-capable agent 自动恢复，真实账号验收另做 |
-| P1-9 | SDK 新更新类型 | `plan_update` / `plan_removed`（声明 `plan`，Codex 才发结构化计划）、`notice`、`compaction_*`（compaction 已于 2026-11-02 接入为独立 compact 记录）；评估 SDK 2.x 升级 |
+| P1-9 | SDK 新更新类型 | `plan_update` / `plan_removed`（声明 `plan`，Codex 才发结构化计划）、`notice`、`compaction_*`（compaction 已于 2026-11-02 接入为独立 compact 记录）；2026-12-23 已升级 SDK 2.15 `/unstable` 并接入 `cursor_update` / `session_rewound` / `session/rewind`，`plan_*` / `notice` 仍待接 |
 | ~~P1-10~~ | ~~Codex 与 Claude 的 UI 体验对齐~~ | ✅ 2026-11-19：空态卡按 agent 命名、消息级 Fork/Rewind 按 `AgentProfile.messageFork` 门禁（Claude/Codex 均支持）、自定义模型按 `customModels` 过滤、`/compact` 按 `availableCommands` 显隐、Dashboard 新增 `vac.dashboard.codexSessionsDir`、补齐 OpenAI 定价与模型名回退；`vac.agents` 排序改为尊重配置顺序 |
 
 ### 🟢 远期 / 增强

@@ -2,7 +2,7 @@
   "name": "vscode-agent-client",
   "displayName": "VAC - VS Code Agent Client",
   "description": "VS Code Agent Client (VAC): chat with Claude Code and Codex through the Agent Client Protocol (ACP), with multi-session chat, permissions, forms, and a usage dashboard.",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "publisher": "zouv",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -540,7 +540,7 @@
     "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^1.7.0",
+    "@agentclientprotocol/sdk": "2.15.0",
     "highlight.js": "^11.12.0",
     "marked": "^15.0.0"
   },

@@ -10,7 +10,7 @@ import type {
   SessionConfigOption,
   SessionInfo as ProtocolSessionInfo,
   SessionNotification,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import { profileFor } from '../agents/AgentProfile';
 import { providerSessionEnv } from '../agents/ProviderRouting';
@@ -134,6 +134,9 @@ export class SessionManager extends EventEmitter {
     });
     agentManager.on('agent-stderr', (evt: { agentId: string; line: string }) => {
       this.emit('agent-stderr', evt);
+    });
+    agentManager.on('agent-runtime-progress', (evt: { agentName?: string; message?: string }) => {
+      this.emit('agent-runtime-progress', evt);
     });
     agentManager.on('agent-closed', (evt: { agentId: string; code: number | null; name?: string }) => {
       const agentName = this.connector.nameOf(evt.agentId) ?? evt.name;
@@ -1306,6 +1309,22 @@ export class SessionManager extends EventEmitter {
     const forked = this.store.get(response.sessionId);
     if (!forked) { throw new Error('The forked session could not be opened.'); }
     return forked;
+  }
+
+  /**
+   * Rewind a live session in place (`session/rewind`, unstable): the agent removes
+   * the history at `cursorId` and keeps the same session id. The agent announces the
+   * cut with `session_rewound` before the response.
+   */
+  async rewindSession(sessionId: string, cursorId: string): Promise<void> {
+    const session = this.requireSession(sessionId);
+    const conn = this.requireConnection(session);
+    log(`rewindSession: ${sessionId} @ ${cursorId}`);
+    await this.connector.enqueue(
+      session.agentId,
+      () => conn.connection.rewindSession({ sessionId, cursorId }),
+      { label: 'ACP session/rewind' },
+    );
   }
 
   async forkSideSession(agentName: string, sourceSessionId: string): Promise<SessionInfo> {

@@ -11,11 +11,11 @@
 
 | 项 | 值 |
 |---|---|
-| **记录时间** | 2026-10-16 |
+| **记录时间** | 2026-10-16（2026-12-23 更新适配器与 SDK 版本 / rewind） |
 | **本插件版本** | `1.3.0` |
-| **插件侧 ACP SDK** | `@agentclientprotocol/sdk` **1.8.0**（`package.json` 声明 `^1.7.0`，实际解析到 1.8.0） |
-| **claude-agent-acp（官方）** | **0.109.0**（本文档编写时官方最新 tag `v0.109.0`） |
-| **claude-agent-acp（本仓 fork）** | `zouv/claude-agent-acp`，基点 **0.109.0** + VAC 定制（`_meta.extraModels`、`_claude/usage` 最近一次调用的拆分、`_meta["vac/agentMap"]` 子 agent 元数据）；跨压缩完整回放已在 0.109.0 上游实现（`readHistoryAcrossCompactions`） |
+| **插件侧 ACP SDK** | `@agentclientprotocol/sdk` **2.15.0**（固定版本；使用 `/unstable` 入口以拿到 cursors / rewind 类型） |
+| **claude-agent-acp（官方）** | **0.119.2**（2026-12-23 同步时的最新正式 tag） |
+| **claude-agent-acp（本仓 fork）** | `zouv/claude-agent-acp`，基点 **0.119.2** + VAC 定制（`_meta.extraModels`、`_claude/usage` 最近一次调用的拆分、`_meta["vac/agentMap"]` 子 agent 元数据）；`session/rewind`、cursors、跨压缩回放已由上游提供 |
 | **证据来源** | ① SDK `node_modules/@agentclientprotocol/sdk/dist/acp.d.ts`（`methods` 常量 + `Agent`/`Client` 接口）② 插件代码 `src/**`（grep 方法名）③ 真实抓包夹具 `src/test/fixtures/claude-code-*.json`、`session-cwd-probe.json`（由 `scripts/capture-acp-replay.mjs` / `scripts/probe-session-cwd.mjs` 生成） |
 
 ### 下次怎么更新这份文档（≈10 分钟）
@@ -46,6 +46,7 @@
 | `session/close` | 关闭会话 | `session.close` | **✅** `SessionManager.closeSession` |
 | `session/delete` | 删除会话 | `session.delete` | **✅** `SessionManager.deleteSession`（2026-10-16 接入） |
 | `session/fork` | 分叉会话（**UNSTABLE**） | `session.fork` | **✅** `SessionManager.forkSession`（2026-10-16 接入；消息右键 "Fork from here"） |
+| `session/rewind` | 原地回退到会话光标（**UNSTABLE**） | 客户端声明 `session.cursors` + `session.rewind` | **✅** `SessionManager.rewindSession`（2026-12-23 接入；消息右键 "Rewind to here"，保留同一 sessionId） |
 | `session/prompt` | 发一轮提示词 | 必须 | **✅** `SessionManager.sendPrompt` |
 | `session/set_mode` | 切换模式（Plan/Code/…） | — | **✅** `SessionManager.setMode` |
 | `session/set_config_option` | 设配置项（model/effort/…） | — | **✅** `SessionManager.setConfigOption` |
@@ -102,6 +103,8 @@
 | `config_option_update` | 配置项变化 | **✅** |
 | `usage_update` | token 用量 / 模型 | **✅** 圆环 + 用量 Tip；`_meta["_claude/model"]` / `_meta["_claude/rateLimit"]` 由上游提供；`_meta["_claude/usage"]`（最近一次调用的 input/output/cache 拆分，圆环双色用）仍是 VAC fork 定制 |
 | `session_info_update` | 会话标题等元信息 | **✅** |
+| `cursor_update` | 会话光标公告（**UNSTABLE**；携带 anchor 与 `fork`/`rewind` 能力） | **✅** `SessionCursorStore` 记录，供原地 Rewind 找你消息前的光标 |
+| `session_rewound` | 会话已回退（**UNSTABLE**；请求成功前先到） | **✅** 按光标锚点截断本地 transcript 并把被移除的用户消息交回输入框 |
 | `subagent_spawned` / `subagent_state_update` | **子会话**派生与状态（draft，PR #1992） | **🟡** 见 §2.5 |
 | `async_task_spawned` / `async_task_progress` / `async_task_state` | 后台异步任务 | **🟡** 面板已有「后台子任务」呈现；可对照补 |
 
@@ -211,7 +214,7 @@
 
 ---
 
-# 第三部分 · codex-acp 对照（2026-11-20，`zouv/codex-acp` fork，上游 `@agentclientprotocol/codex-acp` 2.8.0）
+# 第三部分 · codex-acp 对照（2026-12-23，`zouv/codex-acp` fork，上游 `@agentclientprotocol/codex-acp` 2.17.0）
 
 > 旧包 `@zed-industries/codex-acp` 已于 2026-07 归档，npm 标 deprecated、冻结在 0.16.0；新包基于 Codex App Server。
 > 默认配置使用 `github:zouv/codex-acp#main`：该 fork 的 `main` 跟踪上游，只有上游尚未支持/修复的适配器侧改动才留在 fork（当前为 `_meta.extraModels` 与 `prepare`）。

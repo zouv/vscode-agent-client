@@ -20,7 +20,7 @@ import { abortable } from '../utils/Abortable';
 // 那种请求这里没有会话可归属，直接回 `cancel`（面板是按会话组织的，猜一个会话去渲染更糟）。
 //
 // 本文件不 import vscode 的 UI 类型（只认 `ElicitationPresenter`），因此可以被单测直接驱动。
-import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk';
+import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk/unstable';
 
 import { log } from '../utils/Logger';
 import type { SessionLabel } from './PermissionBridge';

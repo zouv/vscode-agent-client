@@ -1,6 +1,4 @@
 import type {
-  Agent,
-  Client,
   CreateElicitationRequest,
   CreateElicitationResponse,
   CreateTerminalRequest,
@@ -20,7 +18,7 @@ import type {
   WaitForTerminalExitResponse,
   WriteTextFileRequest,
   WriteTextFileResponse,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import type { ElicitationHandler } from '../handlers/ElicitationHandler';
 import type { FileSystemHandler } from '../handlers/FileSystemHandler';
@@ -36,10 +34,8 @@ export interface ClientHandlers {
   elicitation: ElicitationHandler;
 }
 
-/** Pure delegation: one ACP `Client` per connection, one handler per capability. */
-export class AcpClientImpl implements Client {
-  private agent: Agent | null = null;
-
+/** Pure delegation: one handler per ACP client capability, wired by ConnectionManager. */
+export class AcpClientImpl {
   constructor(private readonly handlers: ClientHandlers, private readonly agentId?: string) {}
 
   private verifySession(sessionId: string): void {
@@ -47,9 +43,6 @@ export class AcpClientImpl implements Client {
       throw new Error('Session id belongs to another agent connection.');
     }
   }
-
-  setAgent(agent: Agent): void { this.agent = agent; }
-  getAgent(): Agent | null { return this.agent; }
 
   requestPermission(params: RequestPermissionRequest): Promise<RequestPermissionResponse> {
     this.verifySession(params.sessionId);

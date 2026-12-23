@@ -14,13 +14,15 @@ import * as vscode from 'vscode';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import type { ContentBlock, SessionConfigOption, SessionConfigSelectOptions, SessionNotification } from '@agentclientprotocol/sdk';
+import type { ContentBlock, SessionConfigOption, SessionConfigSelectOptions, SessionNotification } from '@agentclientprotocol/sdk/unstable';
 
 import type { SessionManager, SessionInfo } from '../../core/SessionManager';
 import type { ConnectionInfo } from '../../core/ConnectionManager';
 import type { SessionUpdateHandler, SessionUpdateListener } from '../../handlers/SessionUpdateHandler';
 import { log, logFilePath } from '../../utils/Logger';
-import { buildStamp, readPackageVersion } from '../../utils/BuildInfo';
+import { buildStamp, readPackageDependency, readPackageVersion } from '../../utils/BuildInfo';
+import { installDirFor, npxSpecOf, readInstalled, readInstalledMarker } from '../../core/AgentInstall';
+import { adapterPinForSpec, pinnedInstallSpec } from '../../core/AdapterPins';
 import { renderChatHtml, createNonce } from './html';
 import { resolveUiLanguage, translateUiText, type UiLanguage } from './uiLanguage';
 import { SafeMarkdown } from './markdown';
@@ -98,6 +100,7 @@ import type {
 import { PermissionBridge } from '../../handlers/PermissionBridge';
 import { ElicitationBridge } from '../../handlers/ElicitationBridge';
 import { TranscriptStore } from './transcript/TranscriptStore';
+import { SessionCursorStore, resolveCursorBoundary } from './transcript/SessionCursors';
 import { ToolInvocationStore } from './transcript/ToolInvocationStore';
 // [CUSTOM- Claude 上下文压缩：摘要永远不进入用户消息/大纲，而是独立的 compact 记录。
 import {
@@ -393,6 +396,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
   /** Agent of the in-flight connect; keeps stderr updates and the status card on the same name. */
   private connectingAgent: string | null = null;
 
+  private readonly cursors = new SessionCursorStore();
   private readonly transcripts = new TranscriptStore((sessionId, entries) => {
     // One uncopied pass over the remaining rows, and only when a tool row was removed
     // (a trim removes one entry per append; copying the snapshot per row was O(n) each).
@@ -689,6 +693,12 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
 
     // [CUSTOM- agent 的 stderr → 连接卡片（只在连接中显示，见 noteAgentStderr）。
     on('agent-stderr', (evt: { line?: string }) => this.noteAgentStderr(evt?.line ?? ''));
+    // [CUSTOM- 固定适配器更新进度也进连接卡片，避免长时间安装只看到 "Connecting…"。
+    on('agent-runtime-progress', (evt: { agentName?: string; message?: string; phase?: string }) => {
+      if (!this.connecting || !evt?.message) { return; }
+      if (evt.agentName && this.connectingAgent && evt.agentName !== this.connectingAgent) { return; }
+      this.postConnection(evt.phase === 'starting' ? 'connecting' : 'preparing', undefined, evt.message);
+    });
 
     on('session-created', (sessionId: string, _agentName: string, origin?: string) => {
       if (origin === 'side') {
@@ -726,6 +736,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       this.saveOpenSessions();
       const settle = this.settleTimers.get(sessionId);
       if (settle) { clearTimeout(settle); this.settleTimers.delete(sessionId); }
+      this.cursors.drop(sessionId);
       this.transcripts.drop(sessionId);
       this.tools.drop(sessionId);
       this.attachments.delete(sessionId);
@@ -781,6 +792,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     on('session-load-start', (sessionId: string, agentName: string) => {
       // [CUSTOM- 回放开始：本会话 append 的记录改成 0 起的相对时刻（拿不到转录
       // 真实时刻时不再用 Date.now() 冒充墙钟），命中真实时刻的由 stampReplayTime 覆盖。
+      this.cursors.clear(sessionId);
       this.transcripts.beginReplay(sessionId, agentName);
       // [CUSTOM- 每次回放重新开始 compact 的 fallback 累计。**不要**清
       // `replayCompactions`：它是 preloadTranscriptTimes 在 openExistingSession 之前读好的。
@@ -2416,6 +2428,14 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     }
 
     switch (data.sessionUpdate) {
+      case 'cursor_update': {
+        this.cursors.applyUpdate(sessionId, data);
+        return;
+      }
+      case 'session_rewound': {
+        this.applySessionRewound(sessionId, typeof data.cursorId === 'string' ? data.cursorId : '');
+        return;
+      }
       case 'agent_message_chunk': {
         const text = textOf(data.content);
         if (text.length === 0) {
@@ -2551,7 +2571,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         // [CUSTOM- 附件 = IDE 上下文 + 图片 + 文件引用（三者各只有一个来源）。
         const ideChip = this.takeIdeFile(sessionId, data.messageId);
         const views = (ideChip ? [ideChip] : []).concat(parts?.images ?? [], parts?.files ?? []);
-        const entry = this.transcripts.appendUser(sessionId, text, views.length > 0 ? views : undefined);
+        const entry = this.transcripts.appendUser(sessionId, text, views.length > 0 ? views : undefined, messageId);
         if (entry) {
           this.stampReplayTime(sessionId, entry, data.messageId);
           this.post({ type: 'append', sessionId, entries: [entry] });
@@ -3676,15 +3696,14 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
    * no-longer-configured entries are skipped.
    */
   /**
-   * [CUSTOM- Rewind to a user message: keep the conversation up to the reply just
-   * before it, retire the old tab, and hand the message text back to the composer.
+   * [CUSTOM- Rewind to a user message: remove this message and everything after it,
+   * and hand the text back to the composer.
    *
-   * ACP has no rewind primitive, but a fork expresses the same thing: the adapter's
-   * fork point is the assistant message id and the fork keeps everything up to it,
-   * so forking at the previous reply ends the new session exactly before this user
-   * message. File changes are NOT reverted (the adapter does not expose
-   * `rewindFiles` over ACP). Rewinding before the first question is a fresh session
-   * in the same place.
+   * Preferred path is the in-place ACP `session/rewind`: a rewind-capable session
+   * cursor before the user message keeps the same session id. Older agents that do
+   * not announce rewind cursors fall back to the fork path (fork at the previous
+   * assistant reply, retire the old tab); rewinding before the first question falls
+   * back to a fresh session. File changes are NOT reverted in either path.
    */
   private async rewindTo(sessionId: string, entryId: string): Promise<void> {
     const session = sessionOf(this.sessionManager, sessionId);
@@ -3697,6 +3716,25 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     if (this.rewinding.has(sessionId)) { return; }
     const text = entry.text ?? '';
     const agentName = session.agentName;
+    const entries = this.transcripts.peekEntries(sessionId);
+    const cursorId = this.cursors.findRewindCursorForUser(sessionId, entries, entryId);
+    if (cursorId) {
+      this.rewinding.add(sessionId);
+      try {
+        log(`${LOG_PREFIX}: rewind ${sessionId} to entry ${entryId} in place (cursor=${cursorId})`);
+        await this.sessionManager.rewindSession(sessionId, cursorId);
+        // The agent announces `session_rewound` before answering; if that event did
+        // not reach us, apply the cut locally from the same cursor.
+        if (this.cursors.get(sessionId, cursorId)) {
+          this.applySessionRewound(sessionId, cursorId);
+        }
+      } catch (e) {
+        this.reportError(sessionId, e);
+      } finally {
+        this.rewinding.delete(sessionId);
+      }
+      return;
+    }
     if (!profileFor(getAgentKind(agentName)).messageFork) {
       this.reportError(sessionId, new Error(
         `Rewind is not supported by ${agentName}: it needs message-level fork.`));
@@ -3704,7 +3742,6 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     }
     this.rewinding.add(sessionId);
     try {
-      const entries = this.transcripts.peekEntries(sessionId);
       const index = entries.findIndex(e => e.id === entryId);
       let forkAt: string | undefined;
       // The nearest reply BEFORE this user message is the fork point.
@@ -3736,6 +3773,37 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     } finally {
       this.rewinding.delete(sessionId);
     }
+  }
+
+  /**
+   * Apply an agent-confirmed `session_rewound` to the local transcript: drop every
+   * entry from the cursor's boundary on, retire the invalidated cursors, and hand
+   * the first removed user message back to the composer.
+   */
+  private applySessionRewound(sessionId: string, cursorId: string): void {
+    const session = sessionOf(this.sessionManager, sessionId);
+    if (!session || !cursorId) { return; }
+    const entries = this.transcripts.peekEntries(sessionId);
+    const cursor = this.cursors.get(sessionId, cursorId);
+    const boundary = cursor ? resolveCursorBoundary(entries, cursor.anchor) : undefined;
+    if (!boundary || boundary.removeFrom >= entries.length) {
+      log(`${LOG_PREFIX}: session_rewound ${sessionId} @ ${cursorId}: no local cut`);
+      this.cursors.applyRewound(sessionId, cursorId, entries);
+      return;
+    }
+    const removed = entries.slice(boundary.removeFrom);
+    const firstUser = removed.find(item => item.kind === 'user');
+    const text = firstUser?.kind === 'user' ? firstUser.text : '';
+    this.finalizeEntries(sessionId);
+    this.transcripts.truncateFrom(sessionId, removed[0].id);
+    const remaining = this.transcripts.peekEntries(sessionId);
+    this.cursors.applyRewound(sessionId, cursorId, remaining);
+    // Sub-agent map rows belonged to the removed turns.
+    this.agentMaps.clear(sessionId);
+    this.agentMapSignatures.delete(sessionId);
+    this.agentMapSoon(sessionId);
+    this.post({ type: 'rewindReady', sessionId, text, snapshot: this.snapshotOf(sessionId) });
+    this.refreshSessions();
   }
 
   private restoreLastClosed(): void {
@@ -4005,10 +4073,10 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
   }
 
   /** [CUSTOM- Broadcast one connection attempt's phase. */
-  private postConnection(state: 'connecting' | 'connected' | 'failed', message?: string, detail?: string): void {
-    // [CUSTOM- `connecting` 期间 agent 的 stderr 会以 detail 的形式跟着这条消息下发
-    // （见 noteAgentStderr）—— 用户卡在连接界面时，那几行才是"为什么"。
-    this.connecting = state === 'connecting';
+  private postConnection(state: 'preparing' | 'connecting' | 'connected' | 'failed', message?: string, detail?: string): void {
+    // [CUSTOM- `preparing`/`connecting` 期间进度与 agent stderr 会以 detail 的形式跟着这条消息下发
+    // （见 noteAgentStderr / agent-runtime-progress）—— 用户卡在等待界面时，那行才是"为什么"。
+    this.connecting = state === 'preparing' || state === 'connecting';
     const payload: Record<string, unknown> = { type: 'connection', state };
     if (message) { payload.message = message; }
     if (detail) { payload.detail = detail; }
@@ -5831,10 +5899,58 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         label: 'Copy build info',
         description: buildStamp(),
       },
-      { key: 'about.version', group: 'advanced', type: 'info', label: 'Version', value: readPackageVersion() || '—' },
+      { key: 'about.acpSdk', group: 'advanced', type: 'info', label: 'ACP SDK',
+        value: readPackageDependency('@agentclientprotocol/sdk') || '—',
+        description: 'Pinned by this extension.' },
+      ...this.adapterVersionItems(),
       { key: 'about.author', group: 'advanced', type: 'info', label: 'Author', value: '@zouv' },
       { key: 'about.agent', group: 'advanced', type: 'info', label: 'Agent', value: this.panelAgent() ?? '—' },
     ]);
+  }
+
+  /** [CUSTOM- 设置 → Advanced：每个 npx 适配器当前缓存版本与本扩展固定版本（只读）。 */
+  private adapterVersionItems(): SettingItem[] {
+    const items: SettingItem[] = [];
+    for (const agentName of getAgentNames()) {
+      const config = getAgentConfig(agentName);
+      if (!config) { continue; }
+      const spec = npxSpecOf(config.command, config.args ?? []);
+      if (!spec) { continue; }
+      const installName = config.installName ?? agentName;
+      const dir = this.storageRoot ? installDirFor(this.storageRoot, installName) : undefined;
+      const pin = adapterPinForSpec(spec.spec);
+      const target = pinnedInstallSpec(spec.spec);
+      const previous = dir ? readInstalledMarker(dir) : null;
+      let version: string;
+      let description = spec.spec;
+      if (pin) {
+        const cached = dir ? readInstalled(dir, target, Date.now(), { ignoreAge: true }) : null;
+        if (cached && cached.version === pin.version) {
+          version = `${pin.version} · ${pin.commit.slice(0, 7)}`;
+        } else if (previous?.version) {
+          version = previous.version === pin.version
+            ? `${pin.version} · refresh pending`
+            : `${previous.version} → ${pin.version}`;
+        } else {
+          version = 'Not installed';
+        }
+        description = `${spec.spec} · pinned ${pin.version}`;
+      } else {
+        const cached = dir ? readInstalled(dir, spec.spec, Date.now(), { ignoreAge: true }) : null;
+        version = cached
+          ? `${cached.version ?? '?'}${cached.revision ? ` · ${cached.revision.slice(0, 7)}` : ''}`
+          : 'Not installed';
+      }
+      items.push({
+        key: `about.adapter.${agentName}`,
+        group: 'advanced',
+        type: 'info',
+        label: `${agentName} adapter`,
+        value: version,
+        description,
+      });
+    }
+    return items;
   }
 
   /** [CUSTOM- 把静态设置项文案按当前界面语言翻成中文；默认英文原样返回。 */
@@ -6098,7 +6214,10 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
 
   private postSettings(): void {
     if (this.attachedCount === 0) { return; }
-    this.post({ type: 'settings', items: this.settingsItems(), language: this.uiLanguage() });
+    this.post({
+      type: 'settings', items: this.settingsItems(), language: this.uiLanguage(),
+      about: { version: readPackageVersion() || '—' },
+    });
   }
 
   private postCustomModels(): void {

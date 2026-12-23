@@ -1,7 +1,7 @@
 // [CUSTOM- Claude Code 的上下文压缩在 ACP 里是一条独立的 `compaction_update` 生命周期。
 // 它既不是用户发言，也不是工具调用：渲染成一条自己的 compact 记录（与官方 Claude 插件的
 // "Compacted chat" 折叠行同形），不进入大纲 / 置顶用户条 / 轮次计数。
-import type { CompactionUpdate } from '@agentclientprotocol/sdk';
+import type { CompactionUpdate } from '@agentclientprotocol/sdk/unstable';
 
 /**
  * [CUSTOM- Claude Code 把保留的摘要写成一条 user 记录，并用这段续接语包装。

@@ -1,7 +1,7 @@
 // 新 Chat 面板（Claude Code 优先）与面板路由层：新增文件。
 // postMessage 协议：**从第一天起就是 session 作用域的**——每一条会话相关的消息都同时携带
 // agentName 与 sessionId，接收端校验二者匹配后才生效，绝不静默落到「当前聚焦会话」上。
-import type { SessionConfigOption, SessionConfigSelectOptions, SessionModeState } from '@agentclientprotocol/sdk';
+import type { SessionConfigOption, SessionConfigSelectOptions, SessionModeState } from '@agentclientprotocol/sdk/unstable';
 // [CUSTOM- ACP SDK 1.x 删掉了 models API（说明见 core/SessionManager.ts 的同名注释）。
 import type { SessionModelState } from '../../core/SessionManager';
 // [CUSTOM- 自定义模型类型从共享的 config 模块引入（SessionManager 也要读同一份）。
@@ -505,7 +505,7 @@ export type ExtToChat =
   // [CUSTOM- 外加 Times 的按会话记录 + 默认值（同一条记录）。
   | { type: 'uiPrefs'; outlineMode: 'popup' | 'sidebar'; outlineWidth: number; language?: 'en' | 'zh'; tabOrder?: string[]; tabGroups?: TabGroupsPref; timesBySession?: Record<string, boolean>; timesDefault?: boolean; tailBySession?: Record<string, boolean>; tailDefault?: boolean; outlineOpenBySession?: Record<string, boolean>; outlineOpenDefault?: boolean; outlineTab?: 'messages' | 'cards'; autoExpandBySession?: Record<string, boolean>; autoExpandDefault?: boolean; autoExpandKinds?: string[]; autoExpandToolHeight?: number; autoExpandThoughtHeight?: number; flatTools?: boolean; findAllCards?: boolean; composerMaxWidth?: number; inputMaxHeight?: number; userMessageMaxHeight?: number; detailCardMaxHeight?: number; sendKey?: 'enter' | 'ctrlEnter'; defaultModelByAgent?: Record<string, string>; defaultEffortByAgent?: Record<string, string>; recentDirectoryLimit?: number; historyDisplayLimit?: number; historyWidth?: number; markdownStyle?: 'editor' | 'github' | 'obsidian' | 'typora' | 'atom' | 'minimal' | 'things'; shortcuts?: ShortcutMap }
   // [CUSTOM- 设置面板的数据（回复 getSettings，也在每次 setSetting 之后重发）。宿主是唯一写者。
-  | { type: 'settings'; items: SettingItem[]; language?: 'en' | 'zh' }
+  | { type: 'settings'; items: SettingItem[]; language?: 'en' | 'zh'; about?: { version: string } }
   // [CUSTOM- 自定义模型变了（设置面板保存 / VS Code 设置里改）：输入卡的模型菜单要立刻换
   // 描述与别名，不能等下一次 meta/draftOptions —— 那正是「改完描述看起来没生效」的来源。
   | { type: 'customModels'; customModels: CustomModel[] }
@@ -559,7 +559,8 @@ export type ExtToChat =
   // （有缺口/文本分叉）就发 `resyncEntry`，宿主回一条整份的 `append`。
   | { type: 'appendText'; sessionId: string; entryId: string; offset: number; text: string }
   // Rewind 完成：把被回退的那条用户消息正文交回面板，由它填进输入框。
-  | { type: 'rewindReady'; sessionId: string; text: string }
+  // `snapshot` 存在 = 原地 rewind：同一会话的记录已截断，客户端按这份快照重建记录区。
+  | { type: 'rewindReady'; sessionId: string; text: string; snapshot?: TranscriptSnapshotWire | null }
   | { type: 'toolUpdate'; sessionId: string; entryId: string; tool: ToolCallView }
   | { type: 'meta'; sessionId: string; meta: SessionMeta }
   // [CUSTOM- Agent map（2026-11-09）：根会话当前的子 agent 树。宿主只在签名变化时
@@ -573,11 +574,11 @@ export type ExtToChat =
   // 效果上没变化 ≠ 可以不回话）。
   // 没有 'disconnected'：断开方向由 `agentConnected` 单独表达，不设第二条真相（pitfall #19）。
   /**
-   * [CUSTOM- `detail` 只在 `connecting` 时出现：agent 进程的 stderr 里最近一行
-   * （最典型的是 npx 的 "…will be installed: …"）。用户卡在连接界面时，那一行才说明**为什么**在等
-   * —— 此前它只进日志，卡片上永远只有一句 "Connecting…"。
+   * [CUSTOM- `preparing` = downloading/installing the pinned adapter runtime（与真正的进程启动/握手
+   * `connecting` 区分开，且不会触发 45s 慢启动提示）。`detail` 在 `preparing` / `connecting` 时出现：
+   * 前者是下载/重试进度，后者是 agent 进程的 stderr 里最近一行。
    */
-  | { type: 'connection'; state: 'connecting' | 'connected' | 'failed'; message?: string; detail?: string; agentLabel?: string }
+  | { type: 'connection'; state: 'preparing' | 'connecting' | 'connected' | 'failed'; message?: string; detail?: string; agentLabel?: string }
   // 设置项 vac.autoConnectOnOpen 的当前值。
   // 走**广播**：两个面渲染的是同一个开关，不能各显示各的。
   // 带在 boot 里的是**首屏值**（客户端要靠 {agentConnected, focused, autoConnect} 三者

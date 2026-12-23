@@ -23,6 +23,7 @@ function createClient() {
       closeActive: () => calls.push('close'),
     },
     composer: { isComposable: () => true, focusInput: () => calls.push('input') },
+    tail: { toggle: () => calls.push('follow') },
     bridge: { post: (message: any) => calls.push('restore:' + message.type) },
   } };
   new Function('window', 'document', shortcutsClient)(window, document);
@@ -180,5 +181,29 @@ describe('chat shortcuts', () => {
     expect(key('KeyJ', { altKey: false, key: 'j', target: editable }).defaultPrevented).toBe(false);
     expect(key('KeyJ', { altKey: false, key: 'j', ctrlKey: true }).defaultPrevented).toBe(false);
     expect(calls).toEqual(['line:1', 'line:-1', 'line:1']);
+  });
+
+  it('toggles Following with F only while the message panel is focused', () => {
+    const { calls, key, document } = createClient();
+    const focusOn = (ids: string[]) => ({
+      closest: (selector: string) =>
+        selector.split(',').map(part => part.trim()).some(part => ids.includes(part)) ? {} : null,
+    });
+
+    document.activeElement = focusOn(['#messages']);
+    const follow = key('KeyF', { altKey: false, key: 'f' });
+    expect(follow).toMatchObject({ defaultPrevented: true, stopped: true });
+    expect(calls).toEqual(['follow']);
+
+    expect(key('KeyF', { altKey: false, key: 'f', repeat: true }).defaultPrevented).toBe(true);
+    expect(calls).toEqual(['follow']);
+
+    document.activeElement = focusOn(['#composer']);
+    expect(key('KeyF', { altKey: false, key: 'f' }).defaultPrevented).toBe(false);
+    document.activeElement = focusOn(['#messages']);
+    expect(key('KeyF', { altKey: false, key: 'f', ctrlKey: true }).defaultPrevented).toBe(false);
+    const editable = { closest: (selector: string) => selector.startsWith('input') ? {} : null };
+    expect(key('KeyF', { altKey: false, key: 'f', target: editable }).defaultPrevented).toBe(false);
+    expect(calls).toEqual(['follow']);
   });
 });

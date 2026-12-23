@@ -19,7 +19,7 @@ import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
-import type { ContentBlock } from '@agentclientprotocol/sdk';
+import type { ContentBlock } from '@agentclientprotocol/sdk/unstable';
 import { toContentView, isBlankText } from './content/contentBlocks';
 import type { ContentBlockView } from './content/contentBlocks';
 // [CUSTOM- 同一段文本形状的判定（回放里引用是一段文本而不是块）。

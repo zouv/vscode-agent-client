@@ -765,7 +765,7 @@ export const bootClient = `
       // [CUSTOM- 设置面板的数据（回复 getSettings，以及每次 setSetting 之后的重发）。
       case 'settings':
         if (NS.i18n) { NS.i18n.setLanguage(message.language); }
-        if (NS.settingsPanel) { NS.settingsPanel.setItems(message.items || [], message.language); }
+        if (NS.settingsPanel) { NS.settingsPanel.setItems(message.items || [], message.language, message.about); }
         break;
 
       // [CUSTOM- 自定义模型变了：输入卡菜单的别名/描述要立刻换，不能等下一次 meta。
@@ -823,10 +823,26 @@ export const bootClient = `
         break;
 
       // [CUSTOM- Rewind 完成：宿主已把会话截断到这条提问之前，把原文交回输入框。
-      // 只认当前会话 —— 焦点已经被新（fork 出来的）会话接走时才会命中。
+      // 原地 rewind 会随消息带来截断后的快照（同一会话），按快照重建记录区；
+      // fork 兜底路径没有快照，由 focus 负责切换新会话。
       case 'rewindReady':
-        if (message.sessionId === currentSessionId && NS.composer && NS.composer.setInputText) {
-          NS.composer.setInputText(message.text);
+        if (message.sessionId === currentSessionId) {
+          if (message.snapshot !== undefined) {
+            if (NS.detailPane && NS.detailPane.onTranscriptReset) { NS.detailPane.onTranscriptReset(); }
+            NS.transcriptView.hydrate(message.snapshot);
+            NS.outline.close();
+            NS.outline.invalidate();
+            if (NS.rail && NS.rail.invalidate) { NS.rail.invalidate(); }
+            if (NS.stickyUser) {
+              NS.stickyUser.reset();
+              NS.stickyUser.schedule();
+            }
+            if (NS.detailPane && NS.detailPane.setFocus) { NS.detailPane.setFocus(currentSessionId); }
+            if (NS.scroll && NS.scroll.jumpToLatest) { NS.scroll.jumpToLatest(); }
+          }
+          if (NS.composer && NS.composer.setInputText) {
+            NS.composer.setInputText(message.text);
+          }
         }
         break;
 

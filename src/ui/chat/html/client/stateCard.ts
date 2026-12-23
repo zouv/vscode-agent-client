@@ -25,6 +25,11 @@ export const stateCardClient = `
   var els = null;
   var connected = false;
   var connecting = false;
+  // [CUSTOM- 固定适配器的下载/安装阶段：与真正启动进程的 connecting 分开，
+  // 不触发 45s 慢启动提示，文案明确告诉用户在下载/更新什么。
+  var preparing = false;
+  // [CUSTOM- connecting 超时只给中性提示并放开按钮，不再变成红色失败文案。
+  var slow = false;
   // [CUSTOM- 草稿页的首条消息已经交上去、会话还没回来（第四个相位，见 HINTS.creating）。
   var creating = false;
   var autoConnect = false;
@@ -70,6 +75,7 @@ export const stateCardClient = `
       容易被读成「还需要连接」；状态句更难误读。 */
   function titleFor(p) {
     if (p === 'disconnected') { return agentLabel; }
+    if (p === 'preparing') { return 'Preparing ' + agentLabel + '\\u2026'; }
     if (p === 'connecting') { return 'Connecting to ' + agentLabel + '\\u2026'; }
     if (p === 'restoring') {
       var n = recoverSessions.length;
@@ -81,7 +87,8 @@ export const stateCardClient = `
   var HINTS = {
     booting: 'Loading the chat panel\\u2026',
     disconnected: 'Connect to start a session in this panel.',
-    connecting: 'Starting the agent process. npx may need to download the package the first time.',
+    preparing: 'Downloading and installing the agent adapter. This can take a few minutes on a slow network.',
+    connecting: 'Starting the agent process.',
     // [CUSTOM- 2026-12-02：恢复中不要再写 "ready"，否则用户以为已经恢复好了。
     restoring: 'Bringing back the sessions from your last window.',
     ready: 'Type your first message below to start a session.',
@@ -120,6 +127,7 @@ export const stateCardClient = `
   }
 
   function phase() {
+    if (preparing) { return 'preparing'; }
     if (connecting) { return 'connecting'; }
     // [CUSTOM- 恢复中压过 ready：会话还没 load 完时面板不能声称已就绪。
     if (connected && restoring) { return 'restoring'; }
@@ -147,25 +155,28 @@ export const stateCardClient = `
     var p = phase();
     // [CUSTOM- 「在等」的四态：连接中 / 恢复中 / 建会话中 / 首帧加载。转圈、aria-busy
     // 与"按钮退场"三条都按它算 —— 免得几个相位各写一遍、迟早漏一处。
-    var waiting = (p === 'connecting' || p === 'creating' || p === 'booting' || p === 'restoring');
+    var waiting = (p === 'preparing' || p === 'connecting' || p === 'creating' || p === 'booting' || p === 'restoring');
     var asking = p === 'restore';
     setText(els.title, asking ? restoreTitle() : titleFor(p));
-    // [CUSTOM- 连接中若拿到了 agent 的 stderr（npx 在下载那几行），就**用它**代替
-    // 那句套话 —— 用户卡在连接界面时要的是"为什么在等"，而不是"正在启动"。
-    // [CUSTOM- 建会话中：套话 + **秒表**（同 194 的道理：数字在动才说明"还在等"）。
-    setText(els.hint, asking
-      ? restoreHintText()
-      : (p === 'creating'
-        ? HINTS.creating + elapsedLabel()
-        : ((p === 'connecting' && detail) ? detail : HINTS[p])));
+    // [CUSTOM- preparing：下载/更新适配器的具体阶段 + 秒表；connecting：进程 stderr/启动说明 + 秒表；
+    // 超时只给中性提示，不把下载中的等待误画成红色错误。
+    var hint = HINTS[p];
+    if (p === 'creating') { hint = HINTS.creating; }
+    else if (p === 'preparing') { hint = detail || HINTS.preparing; }
+    else if (p === 'connecting') {
+      hint = detail || (slow ? 'Still starting\\u2026 The agent is taking longer than usual. You can try again.' : HINTS.connecting);
+    }
+    setText(els.hint, asking ? restoreHintText() : (hint + ((p === 'preparing' || p === 'connecting' || p === 'creating') ? elapsedLabel() : '')));
     setText(els.error, errorText);
     if (els.error) { els.error.hidden = !errorText; }
     if (els.busy) { els.busy.hidden = !waiting; }
     if (els.connect) {
-      els.connect.disabled = p === 'connecting';
-      setText(els.connect, p === 'connecting'
-        ? 'Connecting\\u2026' + elapsedLabel()
-        : 'Connect ' + agentLabel);
+      var waitingButton = p === 'preparing' || p === 'connecting';
+      els.connect.disabled = waitingButton && !slow;
+      if (p === 'preparing') { setText(els.connect, 'Preparing\\u2026' + elapsedLabel()); }
+      else if (p === 'connecting' && slow) { setText(els.connect, 'Try again'); }
+      else if (p === 'connecting') { setText(els.connect, 'Connecting\\u2026' + elapsedLabel()); }
+      else { setText(els.connect, 'Connect ' + agentLabel); }
     }
     // ready 态的按钮整块退场（连同它的间距），不是只把它藏起来。[195] 建会话中同理：
     // 那一刻按 Connect 没有意义（而且 connect 按钮的相位文案会跟卡片的标题打架）。
@@ -220,9 +231,8 @@ export const stateCardClient = `
     clearSlowTimer();
     slowTimer = window.setTimeout(function () {
       slowTimer = null;
-      if (!connecting) { return; }
-      connecting = false;
-      errorText = 'Still starting\\u2026 npx may be downloading the agent package. You can try again.';
+      if (!connecting || preparing) { return; }
+      slow = true;
       render();
     }, SLOW_CONNECT_MS);
   }
@@ -230,8 +240,10 @@ export const stateCardClient = `
   /** Ask the host to make sure the process is up. Idempotent while one is in flight. */
   function beginConnect(wantDraft) {
     if (wantDraft) { draftIntent = true; }
-    if (connecting) { return; }
+    if ((connecting || preparing) && !slow) { return; }
     connecting = true;
+    preparing = false;
+    slow = false;
     errorText = '';
     detail = '';
     if (!tickTimer) { startTick(); }
@@ -246,8 +258,18 @@ export const stateCardClient = `
       agentLabel = message.agentLabel;
     }
     var state = message && message.state;
-    if (state === 'connecting') {
+    if (state === 'preparing') {
+      preparing = true;
+      connecting = false;
+      slow = false;
+      errorText = '';
+      detail = (message && message.detail) || '';
+      if (!tickTimer) { startTick(); }
+      clearSlowTimer();
+    } else if (state === 'connecting') {
+      preparing = false;
       connecting = true;
+      slow = false;
       errorText = '';
       // [CUSTOM- agent 的 stderr 逐行跟着这条消息下来（见 ChatPanelHost.noteAgentStderr）；
       // 没有 detail 的那条是相位本身（发起连接），此时清掉上一轮的残留。
@@ -255,14 +277,18 @@ export const stateCardClient = `
       if (!tickTimer) { startTick(); }
       armSlowTimer();
     } else if (state === 'connected') {
+      preparing = false;
       connecting = false;
+      slow = false;
       connected = true;
       errorText = '';
       detail = '';
       stopTick();
       clearSlowTimer();
     } else if (state === 'failed') {
+      preparing = false;
       connecting = false;
+      slow = false;
       detail = '';
       stopTick();
       errorText = (message && message.message) || 'Could not connect to the agent.';
@@ -280,7 +306,7 @@ export const stateCardClient = `
     // 宿主已经说话了 ⇒ 不再显示 booting 占位。
     booted = true;
     connected = value === true;
-    if (connected) { connecting = false; clearSlowTimer(); }
+    if (connected) { preparing = false; connecting = false; slow = false; clearSlowTimer(); }
     render();
   }
 
@@ -444,7 +470,7 @@ export const stateCardClient = `
     beginCreating: beginCreating,
     endCreating: endCreating,
     takeDraftIntent: takeDraftIntent,
-    isConnecting: function () { return connecting; },
+    isConnecting: function () { return connecting || preparing; },
     isCreating: function () { return creating; },
     isConnected: function () { return connected; },
     phase: phase

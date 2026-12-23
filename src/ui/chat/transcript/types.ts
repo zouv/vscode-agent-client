@@ -2,7 +2,7 @@
 // 扩展侧 transcript 的数据模型。与旧面板的关键差异：记录是**结构化**的（而非 DOM 字符串），
 // 因此可以按会话存储、跨面板切换保活、并在 Phase 3 里把工具调用详情渲染成 diff / terminal。
 // transcript 增加 `permission` 记录类型（面板内权限卡）。
-import type { PermissionOptionKind, PlanEntry, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk';
+import type { PermissionOptionKind, PlanEntry, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable';
 
 import type { ContentBlockView } from '../content/contentBlocks';
 
@@ -26,6 +26,8 @@ interface EntryBase {
 export interface UserEntry extends EntryBase {
   kind: 'user';
   text: string;
+  /** ACP `ContentChunk.messageId` when the agent supplied it (replay). */
+  messageId?: string;
   /**
    * [CUSTOM- 发送时带的图片附件（chip 视图模型）。
    * 不进 ACP 协议——它是宿主从 `handleSendPrompt` 传下来的渲染视图；

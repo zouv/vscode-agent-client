@@ -8,7 +8,7 @@ import { withCancellationToken } from '../utils/CancellationToken';
 //
 // 兜底弹框是本文件唯一的 vscode UI 代码（桥不 import vscode UI，方便单测）。
 import * as vscode from 'vscode';
-import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk';
+import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk/unstable';
 
 import { log } from '../utils/Logger';
 import {

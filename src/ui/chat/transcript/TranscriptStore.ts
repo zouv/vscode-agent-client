@@ -155,6 +155,20 @@ export class TranscriptStore {
     return this.sessions.get(sessionId)?.entries ?? [];
   }
 
+  /** Remove `entryId` and every later entry; returns the removed tail. */
+  truncateFrom(sessionId: string, entryId: string): TranscriptEntry[] {
+    const t = this.sessions.get(sessionId);
+    if (!t) { return []; }
+    const index = t.entries.findIndex(entry => entry.id === entryId);
+    if (index < 0) { return []; }
+    t.touched = ++this.clock;
+    const removed = t.entries.splice(index);
+    for (const entry of removed) {
+      if (entry.kind === 'assistant' || entry.kind === 'thought') { t.open.delete(entry); }
+    }
+    return removed;
+  }
+
   /** The session's last entry, if any. */
   lastEntry(sessionId: string): TranscriptEntry | undefined {
     const entries = this.sessions.get(sessionId)?.entries;
@@ -176,12 +190,18 @@ export class TranscriptStore {
 
   // --- Appends -------------------------------------------------------------
 
-  appendUser(sessionId: string, text: string, attachments?: ContentBlockView[]): UserEntry | null {
+  appendUser(
+    sessionId: string,
+    text: string,
+    attachments?: ContentBlockView[],
+    messageId?: string,
+  ): UserEntry | null {
     return this.append<UserEntry>(sessionId, t => ({
       id: this.nextEntryId(t),
       kind: 'user',
       at: Date.now(),
       text: clampText(text),
+      ...(messageId ? { messageId } : {}),
       // [CUSTOM- 发送时带的图片附件（chip 视图模型）。
       ...(attachments && attachments.length > 0 ? { attachments } : {}),
     }));

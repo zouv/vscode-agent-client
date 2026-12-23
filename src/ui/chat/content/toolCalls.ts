@@ -3,7 +3,7 @@
 // 没有 diff、没有 terminal、没有 locations），这里把 ACP 能给的都保留下来。
 // 注意 ToolKind/ToolCallStatus 用的是 ACP 的真实取值（旧面板的 getStatusIcon 判的是
 // 'running'——那是个 ACP 从不发送的字符串，导致 pending/in_progress 都渲染成无色 '…'）。
-import type { ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk';
+import type { ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk/unstable';
 
 import { toContentView, type ContentBlockView } from './contentBlocks';
 import { agentTerminalMarkdown } from '../transcript/agentTerminals';

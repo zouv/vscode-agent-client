@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { AuthMethod } from '@agentclientprotocol/sdk';
+import type { AuthMethod } from '@agentclientprotocol/sdk/unstable';
 
 import { log, logError } from '../utils/Logger';
 import type { ConnectionInfo } from './ConnectionManager';

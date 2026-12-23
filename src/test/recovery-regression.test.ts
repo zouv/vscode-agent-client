@@ -1,4 +1,4 @@
-import type { PromptResponse } from '@agentclientprotocol/sdk';
+import type { PromptResponse } from '@agentclientprotocol/sdk/unstable';
 import * as assert from 'node:assert';
 import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';

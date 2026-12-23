@@ -11,6 +11,21 @@
 
 ---
 
+## [1.25.0] - 2026-12-23
+
+### 新增
+- **消息 Rewind 原地回退**：用户消息右键 **Rewind to here** 优先通过 ACP `session/rewind` 在原会话内移除该消息及之后的内容，保留同一会话 ID、页签、模型/模式等配置，不再 fork 新会话；被回退的消息正文仍放回输入框。适配器未提供 rewind 光标（如首条消息或旧适配器）时回退到原来的 fork / 新会话行为；文件改动仍不会回退。
+- **消息面板按 `F` 切换 Following**：消息面板聚焦（且未在输入控件内）时按 `F` 与点击 Tail 按钮等效，切换是否自动跟随新输出。
+- **设置面板显示版本与适配器版本**：Version 从 Advanced 分组的设置行移到设置面板左侧导航栏底部固定显示；Author 仍在 Advanced 分组。Advanced 新增只读信息行：`ACP SDK` 固定版本，以及每个 npx 配置 agent 的已缓存适配器版本与固定版本（已是最新显示 `版本 · commit 短号`，旧缓存显示 `旧版本 → 固定版本`，未缓存显示 `Not installed`，描述为配置 spec 与固定版本）。适配器不做版本选择器，版本随插件内置固定版本更新。
+
+### 变更
+- **适配器与 ACP SDK 同步升级**：`zouv/claude-agent-acp` 同步到上游 `v0.119.2`、`zouv/codex-acp` 同步到上游 `v2.17.0`（保留 `_meta.extraModels` 等 VAC 定制）；插件侧 `@agentclientprotocol/sdk` 升级并固定到 `2.15.0`（使用 `/unstable` 入口），握手声明 `session.cursors` 与 `session.rewind`，接收 `cursor_update` / `session_rewound`。
+- **适配器运行时按插件内置固定版本全自动下载/更新**：插件在 `src/core/AdapterPins.ts` 写死每个 fork 适配器的固定版本号与 commit；连接前比较本地缓存，缺失或不是当前固定版本时自动按固定 commit 下载并替换，不再依赖任何 GitHub API / 网络版本查询，也无需等待 7 天 TTL 或手动清理缓存。下载安装采用临时目录 + 成功后整体替换（失败不会破坏旧缓存），首次安装也走同一套缓存流程，不再先 npx 再后台重复下载。
+  - 连接卡片区分 **Preparing（下载/安装适配器）** 与 **Connecting（启动进程/握手）**：Preparing 显示 `Downloading/Updating <Agent> adapter <版本>...`、重试原因与倒计时、已耗时秒表，不会在 45 秒后变红色失败提示；Connecting 超时改为中性提示并允许重试。
+  - 下载失败会自动重试（2s / 5s / 10s / 20s 退避，单次安装 5 分钟超时，总计约 10 分钟预算）；期间旧缓存保留，最终仍失败才显示可点击 Connect 重试的提示。
+
+---
+
 ## [1.24.0] - 2026-12-22
 
 ### 新增
@@ -1017,7 +1032,7 @@
 
 ---
 
-[1.24.0]: ./CHANGELOG.md
+[1.25.0]: ./CHANGELOG.md
 [1.0.4]: ./CHANGELOG.md
 [1.0.3]: ./CHANGELOG.md
 [1.0.2]: ./CHANGELOG.md

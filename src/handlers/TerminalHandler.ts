@@ -12,7 +12,7 @@ import type {
   TerminalOutputResponse,
   WaitForTerminalExitRequest,
   WaitForTerminalExitResponse,
-} from '@agentclientprotocol/sdk';
+} from '@agentclientprotocol/sdk/unstable';
 
 import { log, logError } from '../utils/Logger';
 import { TailBuffer } from '../utils/TailBuffer';

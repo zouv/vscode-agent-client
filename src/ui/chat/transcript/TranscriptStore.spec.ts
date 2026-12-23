@@ -139,3 +139,19 @@ describe('entry cap keeps the conversation', () => {
     expect(transcripts.snapshot('parent')!.entries.some(e => e.id === permission!.id)).toBe(false);
   });
 });
+
+describe('rewind truncation', () => {
+  it('removes the target entry and every later entry, and supports replay message ids', () => {
+    const transcripts = store();
+    transcripts.ensureSession('s', 'Claude Code');
+    const u1 = transcripts.appendUser('s', 'one', undefined, 'm-u1');
+    const a1 = transcripts.appendAssistantChunk('s', 'reply', 'm-a1');
+    const u2 = transcripts.appendUser('s', 'two', undefined, 'm-u2');
+    const a2 = transcripts.appendAssistantChunk('s', 'later', 'm-a2');
+    expect(transcripts.snapshot('s')!.entries.map(e => e.id)).toEqual([u1!.id, a1!.id, u2!.id, a2!.id]);
+    const removed = transcripts.truncateFrom('s', u2!.id);
+    expect(removed.map(e => e.id)).toEqual([u2!.id, a2!.id]);
+    expect(transcripts.snapshot('s')!.entries.map(e => e.id)).toEqual([u1!.id, a1!.id]);
+    expect((transcripts.snapshot('s')!.entries[0] as { messageId?: string }).messageId).toBe('m-u1');
+  });
+});

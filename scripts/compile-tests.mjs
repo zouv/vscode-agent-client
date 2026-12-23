@@ -17,6 +17,15 @@ await build({
   target: 'node18',
   sourcemap: true,
 });
+await build({
+  entryPoints: [require.resolve('@agentclientprotocol/sdk/unstable')],
+  outfile: dir + '/unstable.js',
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  sourcemap: true,
+});
 await writeFile(dir + '/package.json', JSON.stringify({ name: '@agentclientprotocol/sdk', main: 'index.cjs' }));
 // Bundle the modern Mocha programmatic API for Electron's Node18 runtime.
 // CLI discovery, watch mode and parallel workers are intentionally not used.

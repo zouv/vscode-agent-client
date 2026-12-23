@@ -28,6 +28,7 @@ export const settingsPanelClient = `
   var subBody = null;
   var subClose = null;
   var items = [];
+  var about = null;
   var active = 'general';
   // 模型编辑器还没提交的最终状态：Esc/点遮罩关闭时 change 事件不一定触发，
   // 关面板前按 DOM 里的真实值补一次提交（与上次提交相同的快照则跳过）。
@@ -114,8 +115,9 @@ export const settingsPanelClient = `
     if (gear && gear.focus) { gear.focus(); }
   }
 
-  function setItems(next, language) {
+  function setItems(next, language, aboutInfo) {
     if (language !== undefined && NS.i18n) { NS.i18n.setLanguage(language); }
+    if (aboutInfo !== undefined) { about = aboutInfo; }
     // 宿主重渲染 = 设置面板的权威状态变了：先收掉录制，避免旧按钮被换掉后还留下
     // 一个没有 UI 的"幽灵录制"。用户提交新键位前已经主动退出录制，二者不会打架。
     if (recording) { stopRecording(false); }
@@ -204,6 +206,20 @@ export const settingsPanelClient = `
       })(id);
       navEl.appendChild(btn);
     }
+    renderAbout();
+  }
+
+  function renderAbout() {
+    if (!navEl || !about) { return; }
+    var box = el('div', 'settings-about');
+    var rows = [['Version', about.version]];
+    for (var i = 0; i < rows.length; i++) {
+      var row = el('div', 'settings-about-row');
+      row.appendChild(el('span', 'settings-about-label', rows[i][0]));
+      row.appendChild(el('span', 'settings-about-value', String(rows[i][1] || '')));
+      box.appendChild(row);
+    }
+    navEl.appendChild(box);
   }
 
   function renderBody() {
