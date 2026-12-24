@@ -27,6 +27,17 @@ export interface ConnectorHooks {
   onConnected(agentName: string): void;
 }
 
+/** The SDK only says "ACP connection closed" when the process dies mid-handshake; keep stderr. */
+function withStderr(error: unknown, stderr: string | undefined): unknown {
+  const detail = (stderr ?? '').trim();
+  if (!detail) { return error; }
+  const message = error instanceof Error ? error.message : String(error);
+  if (!message || message.includes(detail)) { return error; }
+  const next = `${message}: ${detail.length > 300 ? `${detail.slice(0, 297)}...` : detail}`;
+  if (error instanceof Error) { error.message = next; return error; }
+  return new Error(next);
+}
+
 export function summarizeCapabilities(caps: AgentCapabilities | undefined | null): AgentCapabilitySummary {
   const sc = (caps as { sessionCapabilities?: Record<string, unknown> } | undefined | null)?.sessionCapabilities;
   return {
@@ -182,8 +193,9 @@ export class AgentConnector {
     try {
       conn = await this.connections.connect(instance.id, instance.process, attempt.controller.signal);
     } catch (e) {
+      const stderr = this.agents.lastStderrOf(instance.id);
       this.agents.killAgent(instance.id);
-      throw e;
+      throw withStderr(e, stderr);
     }
     if (attempt.controller.signal.aborted || this.disposed) {
       this.connections.removeConnection(instance.id);

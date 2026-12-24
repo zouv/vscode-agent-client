@@ -8,7 +8,7 @@ import { SessionManager } from './core/SessionManager';
 import { createUsageService, ClaudeUsageSource, CodexUsageSource, DashboardViewProvider, type DashboardHost } from './dashboard';
 import type { DashboardValues } from './dashboard/DashboardModel';
 import { registerCommands } from './commands';
-import { offerAgentMigration } from './config/AgentConfig';
+import { migrateAgentSettings } from './config/AgentConfig';
 import { ElicitationBridge } from './handlers/ElicitationBridge';
 import { PermissionBridge } from './handlers/PermissionBridge';
 import { SessionUpdateHandler } from './handlers/SessionUpdateHandler';
@@ -173,7 +173,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // The first scan is expensive, so it starts after activation and never blocks it.
   void usage.load().then(() => usage.refresh()).catch(e => logError('dashboard: initial scan failed', e));
-  void offerAgentMigration(context.globalState).catch(e => logError('agent config migration failed', e));
+  void migrateAgentSettings().catch(e => logError('agent config migration failed', e));
 
   log('VAC extension activated.');
 }

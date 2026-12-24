@@ -121,6 +121,7 @@ export class AgentManager extends EventEmitter {
   private readonly installJobs = new Map<string, Promise<InstallResult>>();
   private readonly installTimers = new Set<NodeJS.Timeout>();
   private readonly dying = new Set<ChildProcess>();
+  private readonly lastStderr = new Map<string, string>();
   private nextId = 1;
 
   /** `installRoot` 是扩展的 globalStorage：给了它，npx 启动的 agent 会缓存成 node 直启。 */
@@ -291,6 +292,9 @@ export class AgentManager extends EventEmitter {
       for (const raw of lines) {
         const line = raw.trim();
         if (!line) { continue; }
+        const previous = this.lastStderr.get(id) ?? '';
+        const combined = previous ? `${previous}\n${line}` : line;
+        this.lastStderr.set(id, combined.length > 600 ? combined.slice(-600) : combined);
         log(`[${name} stderr] ${line}`);
         this.emit('agent-stderr', { agentId: id, line });
       }
@@ -501,6 +505,11 @@ export class AgentManager extends EventEmitter {
 
   getAgent(agentId: string): AgentInstance | undefined {
     return this.agents.get(agentId);
+  }
+
+  /** Last stderr output of a spawn attempt, to explain a connection that closed during initialize. */
+  lastStderrOf(agentId: string): string | undefined {
+    return this.lastStderr.get(agentId);
   }
 
   getRunningAgents(): AgentInstance[] {

@@ -18,7 +18,9 @@ export interface AgentConfigEntry {
 }
 
 export function getAgentConfigs(): Record<string, AgentConfigEntry> {
-  return vscode.workspace.getConfiguration('vac').get<Record<string, AgentConfigEntry>>('agents', {});
+  const configured = vscode.workspace.getConfiguration('vac').get<Record<string, AgentConfigEntry>>('agents', {});
+  const { agents, changed } = migrateAgents(configured);
+  return changed.length > 0 ? agents : configured;
 }
 
 /**
@@ -112,34 +114,37 @@ export function primaryAgentName(): string | undefined {
   return resolveDefaultAgent(getAgentNames(), preferred);
 }
 
-const MIGRATION_DISMISSED_KEY = 'vac.agentMigrationDismissed.v1';
-
 /**
- * Offers to swap deprecated adapter packages in the user's own `vac.agents`
- * (the shipped default is already current). Each configured scope is rewritten in place.
+ * Silently swaps deprecated adapter packages in the user's own `vac.agents`
+ * (the shipped default is already current). Each configured scope is rewritten in place;
+ * runtime reads also normalize the same way, so adoption never waits on this write.
  */
-export async function offerAgentMigration(state: vscode.Memento): Promise<void> {
-  if (state.get<boolean>(MIGRATION_DISMISSED_KEY)) { return; }
-  const inspected = vscode.workspace.getConfiguration('vac').inspect<Record<string, AgentConfigEntry>>('agents');
-  if (!inspected) { return; }
-  const scopes: Array<[vscode.ConfigurationTarget, Record<string, AgentConfigEntry> | undefined]> = [
-    [vscode.ConfigurationTarget.Global, inspected.globalValue],
-    [vscode.ConfigurationTarget.Workspace, inspected.workspaceValue],
-  ];
+export async function migrateAgentSettings(): Promise<void> {
+  const scopes: Array<{
+    target: vscode.ConfigurationTarget;
+    uri?: vscode.Uri;
+    value: Record<string, AgentConfigEntry> | undefined;
+  }> = [];
+  const config = vscode.workspace.getConfiguration('vac');
+  const inspected = config.inspect<Record<string, AgentConfigEntry>>('agents');
+  if (inspected) {
+    scopes.push({ target: vscode.ConfigurationTarget.Global, value: inspected.globalValue });
+    scopes.push({ target: vscode.ConfigurationTarget.Workspace, value: inspected.workspaceValue });
+  }
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    const folderConfig = vscode.workspace.getConfiguration('vac', folder.uri);
+    const folderValue = folderConfig.inspect<Record<string, AgentConfigEntry>>('agents')?.workspaceFolderValue;
+    scopes.push({ target: vscode.ConfigurationTarget.WorkspaceFolder, uri: folder.uri, value: folderValue });
+  }
   const pending = scopes
-    .map(([target, value]) => ({ target, result: value ? migrateAgents(value) : null }))
-    .filter(p => p.result && p.result.changed.length > 0);
+    .map(scope => ({ ...scope, result: scope.value ? migrateAgents(scope.value) : null }))
+    .filter(item => item.result && item.result.changed.length > 0);
   if (pending.length === 0) { return; }
 
-  const names = Array.from(new Set(pending.flatMap(p => p.result!.changed))).join(', ');
-  const choice = await vscode.window.showInformationMessage(
-    `VAC: ${names} uses an outdated ACP adapter configuration. Update it?`,
-    'Update', 'Not now', "Don't ask again",
-  );
-  if (choice === "Don't ask again") { await state.update(MIGRATION_DISMISSED_KEY, true); return; }
-  if (choice !== 'Update') { return; }
-  for (const { target, result } of pending) {
-    await vscode.workspace.getConfiguration('vac').update('agents', result!.agents, target);
+  const names = Array.from(new Set(pending.flatMap(item => item.result!.changed))).join(', ');
+  for (const { target, uri, result } of pending) {
+    const targetConfig = uri ? vscode.workspace.getConfiguration('vac', uri) : config;
+    await targetConfig.update('agents', result!.agents, target);
   }
   log(`Agent config migrated: ${names}`);
 }

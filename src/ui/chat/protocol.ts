@@ -471,6 +471,7 @@ export interface HistorySessionSummary {
 export interface AgentChoice {
   name: string;
   kind: string;
+  label?: string;
 }
 
 /** extension → webview */
@@ -549,7 +550,7 @@ export type ExtToChat =
   // 校验后才下发，陈旧无害。
   // 定向发给发起请求的那个面（同 058 那四条——这是"某个文档正在编辑的草稿"）；
   // `draftId` 同样不能省：应答回来时用户可能已经换了草稿，客户端据它丢弃过期结果。
-  | { type: 'draftOptions'; draftId: string; agentName: string | null; baseAgentName?: string | null; providerId?: string; providerName?: string; configOptions: SessionConfigOption[]; availableCommands: SessionMeta['availableCommands']; customModels: CustomModel[]; customModelsSupported?: boolean; defaultCustomModels?: CustomModel[]; modelProviders?: ModelProviderChoice[]; subagentModelsSupported?: boolean }
+  | { type: 'draftOptions'; draftId: string; agentName: string | null; agentLabel?: string; agentConnected?: boolean; baseAgentName?: string | null; providerId?: string; providerName?: string; configOptions: SessionConfigOption[]; availableCommands: SessionMeta['availableCommands']; customModels: CustomModel[]; customModelsSupported?: boolean; defaultCustomModels?: CustomModel[]; modelProviders?: ModelProviderChoice[]; subagentModelsSupported?: boolean }
   // [CUSTOM- 2026-11-21] 宿主的快照变了（该 agent 刚建出第一条会话 / 配置项更新）：
   // 已经打开的草稿页据此重新请求 'listDraftOptions'，否则它会一直停在空输入卡。
   | { type: 'draftOptionsChanged'; agentName: string }
@@ -580,7 +581,7 @@ export type ExtToChat =
    * `connecting` 区分开，且不会触发 45s 慢启动提示）。`detail` 在 `preparing` / `connecting` 时出现：
    * 前者是下载/重试进度，后者是 agent 进程的 stderr 里最近一行。
    */
-  | { type: 'connection'; state: 'preparing' | 'connecting' | 'connected' | 'failed'; message?: string; detail?: string; agentLabel?: string }
+  | { type: 'connection'; state: 'preparing' | 'connecting' | 'connected' | 'failed'; message?: string; detail?: string; agentName?: string; agentLabel?: string }
   // 设置项 vac.autoConnectOnOpen 的当前值。
   // 走**广播**：两个面渲染的是同一个开关，不能各显示各的。
   // 带在 boot 里的是**首屏值**（客户端要靠 {agentConnected, focused, autoConnect} 三者

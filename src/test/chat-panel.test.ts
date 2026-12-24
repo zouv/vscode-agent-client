@@ -878,6 +878,7 @@ suite('chat panel: draft page creates the session on first send', () => {
     readonly probed: string[] = [];
     probeResult: { configOptions: SessionConfigOption[]; availableCommands: AvailableCommand[] } | null = null;
     failCreateWith: string | null = null;
+    failEnsureWith: string | null = null;
     // [CUSTOM- The session the draft creates carries a real config-option list
     // (the draft's picks are validated against it), and the applies are recorded in order with
     // the send — "before the first message" is the whole point of applying them there.
@@ -888,6 +889,7 @@ suite('chat panel: draft page creates the session on first send', () => {
 
     override async ensureConnected(agentName: string): Promise<ConnectionInfo> {
       this.ensured.push(agentName);
+      if (this.failEnsureWith) { throw new Error(this.failEnsureWith); }
       return {} as ConnectionInfo;
     }
 
@@ -1311,6 +1313,42 @@ suite('chat panel: draft page creates the session on first send', () => {
     assert.deepStrictEqual(manager.probed, ['Codex CLI']);
     harness.host.onMessage({ type: 'listDraftOptions', draftId: 'd-fresh', agentName: 'Codex CLI' });
     assert.deepStrictEqual(messagesOf(harness, 'draftOptions')[1].configOptions, SNAPSHOT_OPTIONS);
+  });
+
+  test('switching the draft agent prepares it (ensureConnected), without creating a session', async function () {
+    const { harness, manager } = draftHarness(undefined, new StubPrefs(true));
+    harness.host.onMessage({ type: 'listDraftOptions', draftId: 'd-switch', agentName: 'Codex CLI' });
+
+    await waitFor(() => manager.ensured.length > 0, 'the draft switch to prepare the agent');
+    assert.deepStrictEqual(manager.ensured, ['Codex CLI']);
+    assert.deepStrictEqual(manager.created, [], 'preparing must not leave an empty session behind');
+    const reloaded = messagesOf(harness, 'draftOptions')[0];
+    assert.strictEqual(reloaded.agentName, 'Codex CLI');
+    assert.strictEqual(reloaded.agentLabel, 'Codex CLI');
+    assert.strictEqual(reloaded.agentConnected, false);
+    const phases = messagesOf(harness, 'connection').map(m => [m.state, m.agentName, m.agentLabel]);
+    assert.deepStrictEqual(phases, [
+      ['connecting', 'Codex CLI', 'Codex CLI'],
+      ['connected', 'Codex CLI', 'Codex CLI'],
+    ]);
+  });
+
+  test('draft preparation failures surface their reason on the connection card', async function () {
+    const { harness, manager } = draftHarness(undefined, new StubPrefs(true));
+    manager.failEnsureWith = 'ACP connection closed: config parse failed';
+    harness.host.onMessage({ type: 'listDraftOptions', draftId: 'd-fail', agentName: 'Codex CLI' });
+
+    await waitFor(() => messagesOf(harness, 'connection').some(m => m.state === 'failed'), 'the failed phase');
+    const failed = messagesOf(harness, 'connection').find(m => m.state === 'failed')!;
+    assert.strictEqual(failed.agentName, 'Codex CLI');
+    assert.match(String(failed.message), /config parse failed/);
+  });
+
+  test('switching the draft agent does not prepare when auto-connect is off', async function () {
+    const { harness, manager } = draftHarness();
+    harness.host.onMessage({ type: 'listDraftOptions', draftId: 'd-off', agentName: 'Codex CLI' });
+    assert.deepStrictEqual(manager.ensured, []);
+    assert.strictEqual(messagesOf(harness, 'connection').length, 0);
   });
 
   test('a new snapshot is written to the file and announced to open drafts', function () {

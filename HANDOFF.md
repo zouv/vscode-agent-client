@@ -9,9 +9,11 @@
 - **最近更新**：2026-12-23
 - **整体状态**：**v1.25.1 已发布**（2026-12-23；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.1`）。本版新增 Settings 的 Agents 页（Common + 各 Agent 子页签）与 Codex 会话标题生成配置（标题模型下拉 + 输入最大字符数）；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-23）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **935 passing**）；适配器已同步并推送（`claude-agent-acp` v0.119.2 / `codex-acp` v2.17.0），真机验收待做。
+- **最后验证状态**（2026-12-24）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **938 passing**）；2026-12-24 草稿页切换 Agent 自动准备与静默迁移改动已包含在上一次全量回归中。
 
 ## 当前任务（In Progress）
+
+- **2026-12-24 草稿页切换 Agent 自动准备（实现与自动验证完成，待真机验收）**：`AgentConfig.migrateAgentSettings` 激活时静默改写旧适配器配置（不再弹窗），`getAgentConfigs` 读取时同步归一化；`ChatPanelHost.handleListDraftOptions` 发 `draftOptions`（带 `agentLabel`/`agentConnected`）并调用 `prepareDraftAgent`（`autoConnectOnOpen` 开启时自动跑固定适配器检查/安装 + `ensureConnected`，不聚焦会话/不建空会话）；`connection` 消息带 `agentName`，客户端按当前草稿过滤并更新状态卡标签/连接态；`AgentConnector` 在握手失败时把最后 stderr 并入错误。验收：旧 `~/.codex` 配置下切到 Codex 自动迁移+安装固定版并连接；状态卡显示 “Codex CLI”；失败时显示 stderr 原因。测试 938 passing。
 
 - **2026-12-23 Agents 设置页与标题生成配置（实现与自动验证完成，待真机验收）**：Settings 新增顶层 `Agents` 页，内部顶部子页签为 `Common`（虚线样式通用配置：customModels/modelProviders/vac.agents/cache）与每个已配置 Agent（图标+名称页签，默认模型/推理强度/Adapter version，Codex 额外有标题设置）；`vac.sessionTitleModel` 改为下拉（选项来自 Agent default models，留空 = gpt-5.6-luna），与 `vac.sessionTitleSourceMaxChars` 经 `_meta["vac/sessionTitle"]` 下发；`zouv/codex-acp` 支持覆盖（`f05037e1` 已推送），`AdapterPins.ts` 更新 commit。验收点 #281–#283。
 

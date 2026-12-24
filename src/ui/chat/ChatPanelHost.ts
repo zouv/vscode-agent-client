@@ -396,6 +396,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
   private connecting = false;
   /** Agent of the in-flight connect; keeps stderr updates and the status card on the same name. */
   private connectingAgent: string | null = null;
+  /** Draft-switch preparations in flight, keyed by agent name. */
+  private readonly draftPrepares = new Map<string, Promise<void>>();
 
   private readonly cursors = new SessionCursorStore();
   private readonly transcripts = new TranscriptStore((sessionId, entries) => {
@@ -698,7 +700,12 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     on('agent-runtime-progress', (evt: { agentName?: string; message?: string; phase?: string }) => {
       if (!this.connecting || !evt?.message) { return; }
       if (evt.agentName && this.connectingAgent && evt.agentName !== this.connectingAgent) { return; }
-      this.postConnection(evt.phase === 'starting' ? 'connecting' : 'preparing', undefined, evt.message);
+      this.postConnection(
+        evt.phase === 'starting' ? 'connecting' : 'preparing',
+        undefined,
+        evt.message,
+        evt.agentName ?? this.connectingAgent ?? undefined,
+      );
     });
 
     on('session-created', (sessionId: string, _agentName: string, origin?: string) => {
@@ -3975,7 +3982,11 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
 
   /** Every configured agent and its profile kind, for the tab-strip default-agent picker. */
   private agentChoices(): AgentChoice[] {
-    return getAgentNames().map(name => ({ name, kind: getAgentKind(name) }));
+    return getAgentNames().map(name => ({
+      name,
+      kind: getAgentKind(name),
+      label: this.agentLabelOf(name),
+    }));
   }
 
   private postAgentChoices(): void {
@@ -4040,7 +4051,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     log(`${LOG_PREFIX}: connect requested for ${agent}`);
     const startedAt = Date.now();
     this.connectingAgent = agent;
-    this.postConnection('connecting');
+    this.postConnection('connecting', undefined, undefined, agent);
     void this.sessionManager.ensureConnected(agent)
       .then(async conn => {
         // [CUSTOM- 把"慢在哪一段"写进日志：spawn+npx+initialize 与 session/new 分开计时。
@@ -4065,23 +4076,30 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         // order is load-bearing: the client opens a draft on 'connected' only when no
         // session is focused, so an inversion would hand the user a spare tab next to the
         // session that was just opened.
-        this.postConnection('connected');
+        this.postConnection('connected', undefined, undefined, agent);
       })
       .catch(e => {
-        this.postConnection('failed', (e as any)?.message ?? String(e));
+        this.postConnection('failed', (e as any)?.message ?? String(e), undefined, agent);
         this.reportError(null, e);
       });
   }
 
   /** [CUSTOM- Broadcast one connection attempt's phase. */
-  private postConnection(state: 'preparing' | 'connecting' | 'connected' | 'failed', message?: string, detail?: string): void {
+  private postConnection(
+    state: 'preparing' | 'connecting' | 'connected' | 'failed',
+    message?: string,
+    detail?: string,
+    agentName?: string,
+  ): void {
     // [CUSTOM- `preparing`/`connecting` 期间进度与 agent stderr 会以 detail 的形式跟着这条消息下发
     // （见 noteAgentStderr / agent-runtime-progress）—— 用户卡在等待界面时，那行才是"为什么"。
     this.connecting = state === 'preparing' || state === 'connecting';
     const payload: Record<string, unknown> = { type: 'connection', state };
     if (message) { payload.message = message; }
     if (detail) { payload.detail = detail; }
-    const agentLabel = this.agentLabelOf(this.connectingAgent ?? this.panelAgent());
+    const targetAgent = agentName ?? this.connectingAgent ?? undefined;
+    if (targetAgent) { payload.agentName = targetAgent; }
+    const agentLabel = this.agentLabelOf(targetAgent ?? this.panelAgent());
     if (agentLabel) { payload.agentLabel = agentLabel; }
     this.post(payload as never);
   }
@@ -4098,7 +4116,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     if (!this.connecting) { return; }
     const text = String(line ?? '').trim().slice(0, 160);
     if (!text) { return; }
-    this.postConnection('connecting', undefined, text);
+    this.postConnection('connecting', undefined, text, this.connectingAgent ?? undefined);
   }
 
   /**
@@ -4844,6 +4862,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       type: 'draftOptions',
       draftId,
       agentName: agent,
+      agentLabel: this.agentLabelOf(agent),
+      agentConnected: !!agent && this.sessionManager.isAgentConnected(agent),
       // [CUSTOM- 2026-12-08] 草稿的初始 agent 可能是派生连接（New Session in This Folder）；
       // 客户端要据此区分"没选模型时沿用它"与"选了 Agent default 模型时回到基础 agent"。
       baseAgentName: agent ? baseAgentName(agent) : null,
@@ -4864,9 +4884,44 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       modelProviders: this.providerChoicesFor(agent),
       subagentModelsSupported: profile.subagentModel,
     }, to);
+    if (agent) { this.prepareDraftAgent(agent); }
     if (agent && (snapshot?.configOptions.length ?? 0) === 0 && this.prefs.getAutoConnect()) {
       this.probeDraftOptions(agent);
     }
+  }
+
+  /**
+   * Switching a draft's agent starts the same runtime check/install/connect an initial
+   * connect does, so an outdated adapter config or stale cache is repaired without
+   * waiting for the first message (and a bad agent fails while the user is still on
+   * the draft page). Never focuses sessions or creates an empty one.
+   */
+  private prepareDraftAgent(agent: string): void {
+    if (!this.prefs.getAutoConnect()) { return; }
+    if (!getAgentConfig(agent)) { return; }
+    if (this.sessionManager.isAgentConnected(agent)) { return; }
+    if (this.draftPrepares.has(agent)) { return; }
+    if (this.connecting && this.connectingAgent === agent) { return; }
+    log(`${LOG_PREFIX}: preparing ${agent} for the draft`);
+    const startedAt = Date.now();
+    this.connectingAgent = agent;
+    this.postConnection('connecting', undefined, undefined, agent);
+    const task = this.sessionManager.ensureConnected(agent)
+      .then(conn => {
+        log(`${LOG_PREFIX}: draft prepare connected ${agent} in ${Date.now() - startedAt}ms`);
+        if ((this.draftSnapshot(agent)?.configOptions.length ?? 0) === 0) { this.probeDraftOptions(agent, conn); }
+        if (this.connectingAgent === agent) { this.postConnection('connected', undefined, undefined, agent); }
+      })
+      .catch(e => {
+        const message = errorDetail(e);
+        log(`${LOG_PREFIX}: draft prepare failed for ${agent}: ${message}`);
+        if (this.connectingAgent === agent) { this.postConnection('failed', message, undefined, agent); }
+      })
+      .finally(() => {
+        if (this.draftPrepares.get(agent) === task) { this.draftPrepares.delete(agent); }
+        if (this.connectingAgent === agent) { this.connectingAgent = null; }
+      });
+    this.draftPrepares.set(agent, task);
   }
 
   /**

@@ -166,8 +166,27 @@ export const bootClient = `
     if (NS.stateCard) { NS.stateCard.setConnected(connected === true); }
   }
 
+  var agentLabels = {};
+  function labelForAgent(name) {
+    if (!name) { return null; }
+    return agentLabels[name] || name;
+  }
+  function focusedDraft() {
+    return focusedDraftId ? draftById(focusedDraftId) : null;
+  }
+  function syncDraftAgentLabel(draft) {
+    if (draft && draft.agentName && NS.stateCard && NS.stateCard.setAgent) {
+      NS.stateCard.setAgent(labelForAgent(draft.agentName));
+    }
+  }
+
   /** [CUSTOM- 空态卡上的 agent 名由宿主下发，客户端不再写死 "Claude Code"。 */
   function applyAgentLabel(label) {
+    var draft = focusedDraft();
+    if (draft && draft.agentName) {
+      syncDraftAgentLabel(draft);
+      return;
+    }
     if (NS.stateCard && NS.stateCard.setAgent) { NS.stateCard.setAgent(label); }
   }
 
@@ -182,6 +201,10 @@ export const bootClient = `
   function applyAgentChoices(message) {
     var agents = message && message.agents ? message.agents : [];
     var defaultAgent = message && message.defaultAgent ? message.defaultAgent : null;
+    agentLabels = {};
+    for (var k = 0; k < agents.length; k++) {
+      if (agents[k] && agents[k].name && agents[k].label) { agentLabels[agents[k].name] = agents[k].label; }
+    }
     if (NS.tabs && NS.tabs.setAgentChoices) {
       NS.tabs.setAgentChoices({ agents: agents, defaultAgent: defaultAgent });
     }
@@ -209,6 +232,7 @@ export const bootClient = `
     draft.agentName = agentName;
     draft.agentPinned = true;
     if (focusedDraftId === draftId) {
+      syncDraftAgentLabel(draft);
       if (NS.tabs && NS.tabs.refreshFocusedDraft) { NS.tabs.refreshFocusedDraft(); }
       if (NS.composer && NS.composer.setDraftAgent) { NS.composer.setDraftAgent(agentName); }
     }
@@ -481,6 +505,7 @@ export const bootClient = `
     // [CUSTOM- 卡片留在中央，不再让位给一片空白：草稿页的「页面」就是它
     // （未连接时是提示、已连接时是引导）。这正是用户报的「连接成功后中间一片空白」。
     showEmpty(true);
+    syncDraftAgentLabel(draft);
     setLoading(false);
     NS.outline.close();
     NS.outline.invalidate();
@@ -1048,6 +1073,14 @@ export const bootClient = `
       // draftId 自己判断（应答是异步的，用户可能已经换了草稿）。
       case 'draftOptions':
         NS.composer.setDraftOptions(message);
+        if (focusedDraftId && message.draftId === focusedDraftId && message.agentName && NS.stateCard) {
+          if (NS.stateCard.setAgent) {
+            NS.stateCard.setAgent(message.agentLabel || labelForAgent(message.agentName));
+          }
+          if (typeof message.agentConnected === 'boolean' && NS.stateCard.setConnected) {
+            NS.stateCard.setConnected(message.agentConnected);
+          }
+        }
         break;
 
       // [CUSTOM- 2026-11-21] 宿主的快照更新了：让当前草稿重新请求一次。
@@ -1085,6 +1118,10 @@ export const bootClient = `
       // path (see protocol.ts): without that, a panel whose agent process is already up
       // would sit on "Connecting…" forever, because nothing else would ever speak.
       case 'connection': {
+        var draftNow = focusedDraft();
+        if (message.agentName && draftNow && draftNow.agentName && message.agentName !== draftNow.agentName) {
+          break;
+        }
         if (NS.stateCard) { NS.stateCard.onConnection(message); }
         if (message.state === 'connected') {
           // The requirement behind this change: once connected, the composer must accept
