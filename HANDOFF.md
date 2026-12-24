@@ -6,8 +6,8 @@
 
 ## 状态快照
 
-- **最近更新**：2026-12-23
-- **整体状态**：**v1.25.1 已发布**（2026-12-23；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.1`）。本版新增 Settings 的 Agents 页（Common + 各 Agent 子页签）与 Codex 会话标题生成配置（标题模型下拉 + 输入最大字符数）；待真机验收。
+- **最近更新**：2026-12-24
+- **整体状态**：**v1.25.2 已发布**（2026-12-24；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.2`）。本版修复草稿页切换 Agent 时自动检查/迁移/安装固定适配器并更新状态卡，连接失败附带 stderr 原因；待真机验收。
 - **当前分支（必填）**：`main`。
 - **最后验证状态**（2026-12-24）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **938 passing**）；2026-12-24 草稿页切换 Agent 自动准备与静默迁移改动已包含在上一次全量回归中。
 
