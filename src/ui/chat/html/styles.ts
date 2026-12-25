@@ -6,21 +6,10 @@ export function styles(): string {
   return `<style>
   * { box-sizing: border-box; }
 
-  /* Native render window: preserve real anchors, folds, selection and form DOM.
-     Measured intrinsic sizes are cached by Chromium, not guessed in JS. */
-  @supports (content-visibility: auto) {
-    #messages > [data-render-window="true"][data-streaming="false"] .bubble-body,
-    #messages > [data-render-window="true"][data-streaming="false"] .thought-body,
-    #messages > [data-render-window="true"][data-streaming="false"] .tool-body {
-      content-visibility: auto;
-      contain-intrinsic-size: auto 80px;
-    }
-    #messages > [data-render-window="true"]:focus-within .bubble-body,
-    #messages > [data-render-window="true"]:focus-within .thought-body,
-    #messages > [data-render-window="true"]:focus-within .tool-body {
-      content-visibility: visible;
-    }
-  }
+  /* [CUSTOM- 2026-12-25] 不再有 content-visibility 渲染窗口：展开工具卡后点击 IN 区域
+     （scroll.ts 给 .tool-seg-out 加 .scroll-active outline）会让 VSCodium 的 webview 整页
+     变灰，JS 仍存活；同样的 outline 也可能落在气泡里的 .mermaid-chart 上，所以整条规则移除。
+     折叠卡片本身已经按需懒构建，长会话的滚动/回填性能由其它路径承担。 */
   .stream-extra { white-space: pre-wrap; }
   .stream-extra:empty, .stream-tail:empty { display: none; }
 
@@ -837,21 +826,6 @@ export function styles(): string {
     flex: 1; min-height: 0; min-width: 0;
     display: flex; flex-direction: column;
   }
-  .detail-pane-head {
-    flex: none; display: flex; align-items: center; gap: 6px;
-    padding: 5px 8px; border-bottom: 1px solid var(--vscode-panel-border);
-    min-width: 0;
-  }
-  .detail-pane-title {
-    flex: 1; font-size: 0.8em; color: var(--vscode-descriptionForeground);
-    text-transform: uppercase; letter-spacing: .04em;
-  }
-  .detail-pane-kind {
-    flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: 0.78em; padding: 0 4px; border-radius: 3px;
-    border: 1px solid var(--vscode-panel-border);
-    color: var(--vscode-descriptionForeground);
-  }
   .detail-pane-body {
     flex: 1; min-height: 0; min-width: 0; overflow: auto;
     padding: 6px 8px 10px; scrollbar-width: thin;
@@ -878,6 +852,17 @@ export function styles(): string {
     border-bottom: 1px solid var(--vscode-panel-border);
     background: var(--vscode-sideBarSectionHeader-background, transparent);
   }
+  .detail-card-toggle {
+    flex: 1; min-width: 0;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0; border: none; background: transparent; color: inherit; font: inherit;
+    text-align: left; cursor: pointer;
+  }
+  .detail-card-toggle:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .detail-card-caret {
+    flex: none; width: 10px; text-align: center;
+    font-size: 0.8em; color: var(--vscode-descriptionForeground);
+  }
   .detail-card-kind {
     flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-size: 0.78em; color: var(--vscode-descriptionForeground);
@@ -900,6 +885,10 @@ export function styles(): string {
   .detail-card-body {
     flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto;
     padding: 6px 8px 8px; scrollbar-width: thin;
+  }
+  .detail-pane .scroll-active {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
   }
   .detail-card-body .entry { margin: 0; max-width: none; align-self: stretch; }
   .detail-pane-body .tool { margin: 0 0 6px; }

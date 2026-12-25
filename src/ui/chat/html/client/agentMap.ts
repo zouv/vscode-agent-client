@@ -105,8 +105,8 @@ export const agentMapClient = `
       : null;
     if (glyph) { btn.appendChild(glyph); }
     btn.appendChild(NS.dom.el('span', 'picker-label',
-      total + (total === 1 ? ' Agent' : ' Agents')));
-    btn.title = total + (total === 1 ? ' agent' : ' agents') + ' · ' + running + ' running';
+      total + (total === 1 ? ' sub-agent' : ' sub-agents')));
+    btn.title = total + (total === 1 ? ' sub-agent' : ' sub-agents') + ' · ' + running + ' running';
     btn.className = 'agent-map-btn' + (running > 0 ? ' running' : '') + (open ? ' open' : '');
   }
 
@@ -216,7 +216,7 @@ export const agentMapClient = `
     var agents = snapshot ? (snapshot.agents || []) : [];
     var total = countOf(agents);
     if (total === 0) { closePanel(); return; }
-    if (subtitle) { subtitle.textContent = total + ' agents · click an agent for details'; }
+    if (subtitle) { subtitle.textContent = total + (total === 1 ? ' sub-agent' : ' sub-agents') + ' · click one for details'; }
     elapsedCells = [];
     var rows = [];
     appendRows(agents, 0, rows);
@@ -484,6 +484,7 @@ export const agentMapClient = `
       var target = event && event.target;
       if (panel && panel.contains(target)) { return; }
       if (btn && btn.contains(target)) { return; }
+      if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [panel, btn])) { return; }
       closePanel();
     }, false);
     document.addEventListener('keydown', function (event) {

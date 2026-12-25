@@ -1428,7 +1428,7 @@ export const settingsPanelClient = `
     id.type = 'text';
     id.placeholder = 'deepseek';
     id.value = provider && provider.id ? String(provider.id) : '';
-    field('Id', id);
+    field('ID', id);
 
     var api = el('select', 'settings-select settings-provider-api');
     var apis = [{ value: 'anthropic', label: 'anthropic (Claude)' }, { value: 'openai', label: 'openai (Codex, Responses)' }];
@@ -1490,7 +1490,7 @@ export const settingsPanelClient = `
     keyEnv.type = 'text';
     keyEnv.placeholder = T('or environment variable name');
     keyEnv.value = provider && provider.apiKeyEnv ? String(provider.apiKeyEnv) : '';
-    field('Key env', keyEnv);
+    field('Key env var', keyEnv);
 
     card.appendChild(fields);
 
@@ -1866,13 +1866,21 @@ export const settingsPanelClient = `
     if (closeBtn) { closeBtn.addEventListener('click', close); }
     if (overlay) {
       overlay.addEventListener('click', function (event) {
-        if (event.target === overlay) { close(); }
+        if (event.target !== overlay) { return; }
+        // [CUSTOM- 2026-12-25] Drag-selecting inside the panel and releasing on the
+        // backdrop lands the click on the overlay — not a real backdrop click.
+        var panelEl = overlay.querySelector ? overlay.querySelector('.settings-panel') : null;
+        if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [panelEl])) { return; }
+        close();
       });
     }
     if (subClose) { subClose.addEventListener('click', closeEditor); }
     if (subOverlay) {
       subOverlay.addEventListener('click', function (event) {
-        if (event.target === subOverlay) { closeEditor(); }
+        if (event.target !== subOverlay) { return; }
+        var subPanelEl = subOverlay.querySelector ? subOverlay.querySelector('.settings-sub-panel') : null;
+        if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [subPanelEl])) { return; }
+        closeEditor();
       });
     }
     if (typeof window !== 'undefined' && window.addEventListener) {

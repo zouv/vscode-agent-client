@@ -161,7 +161,7 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
         <input id="findInput" class="find-input" type="text" placeholder="Find in messages..."
                aria-label="Find in messages" spellcheck="false" autocomplete="off">
         <span id="findCount" class="find-count" aria-live="polite"></span>
-        <label class="find-scope" title="Include tool cards and their output">
+        <label class="find-scope" title="Also search tool cards and their output">
           <input id="findAllCards" type="checkbox">
           <span>All cards</span>
         </label>
@@ -188,10 +188,6 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
       <!-- [CUSTOM- 详情副本容器：内容由 client/detailPane.ts + toolCallView 渲染，
            不在 #messages 里，所以卡片样式必须继续靠全局 .tool 规则。 -->
       <div id="detailPane" class="detail-pane" hidden>
-        <div class="detail-pane-head">
-          <span class="detail-pane-title">Details</span>
-          <span class="detail-pane-kind" hidden></span>
-        </div>
         <div class="detail-pane-body"></div>
       </div>
       <!-- [CUSTOM- Files 模式：当前会话/草稿所选目录的懒加载文件树。 -->
@@ -285,9 +281,9 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
         <div id="additionalDirectories" class="attachments" hidden></div>
         <!-- [CUSTOM- Agent map（2026-11-09）：锚在输入卡上方，与 #slashPopup 同一位置家族。
              内容是焦点会话的子 agent 树；打开时才渲染，关闭时保持空壳。 -->
-        <div id="agentMapPanel" class="agent-map-panel" hidden role="dialog" aria-label="Agent map">
+        <div id="agentMapPanel" class="agent-map-panel" hidden role="dialog" aria-label="Sub-agent map">
           <div class="agent-map-head">
-            <span class="agent-map-title">Agent map</span>
+            <span class="agent-map-title">Sub-agent map</span>
             <button id="agentMapClose" class="agent-map-close" type="button" title="Close">×</button>
           </div>
           <div id="agentMapSubtitle" class="agent-map-sub"></div>
@@ -317,7 +313,7 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
               <!-- [CUSTOM- 输入栏左下角通用 '+' 入口：弹出一级菜单（工作区目录 / 文件或文件夹）。
                    注意菜单**不能**带 hidden —— [hidden]{display:none!important} 会压过 .open，菜单永远不显示。 -->
               <div class="picker" id="addPicker">
-                <button id="addBtn" class="picker-btn" type="button" title="Add to session">
+                <button id="addBtn" class="picker-btn" type="button" title="Attach files or add directories">
                   <span class="picker-icon">+</span>
                 </button>
                 <div id="addMenu" class="picker-menu"></div>
@@ -332,7 +328,7 @@ export function body(surface: SurfaceKey = 'view', mermaidSrc = ''): string {
                  文案是子 agent 总数（tooltip 带运行中数量；历史 agent 也能打开面板查看）。
                  2026-11-10 移到模型选择器右侧（靠左那一簇）：它现在挂在 #configPickers 里，
                  由 composer.renderPickers 重建选择器时保留，并插到 model picker 之后。 -->
-            <div id="configPickers" class="config-pickers"><button id="agentMapBtn" class="agent-map-btn" type="button" title="Agent map" hidden>Agents</button></div>
+            <div id="configPickers" class="config-pickers"><button id="agentMapBtn" class="agent-map-btn" type="button" title="Sub-agent map" hidden>Sub-agents</button></div>
             <!-- [CUSTOM- 右区：上下文圆环 + 发送固定靠右，不随左侧 picker 换行被挤走。 -->
             <div class="composer-tail">
               <!-- [CUSTOM- 上下文圆环（2026-11-12 起可点）：点开在上方弹出 #contextTip

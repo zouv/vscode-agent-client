@@ -504,6 +504,16 @@ function dispatchClick(target: StubNode, docListeners: Record<string, Array<(eve
   for (const fn of docListeners.click ?? []) { fn(event); }
 }
 
+/** Press at `target`: seeds the document-level press-origin tracker (dom.clickStartedInside). */
+function dispatchMousedown(target: StubNode, docListeners: Record<string, Array<(event: any) => void>>): void {
+  for (const fn of docListeners.mousedown ?? []) { fn({ target }); }
+}
+
+/** Pointer press at `target` through document-level pointerdown listeners. */
+function dispatchPointerdown(target: StubNode, docListeners: Record<string, Array<(event: any) => void>>): void {
+  for (const fn of docListeners.pointerdown ?? []) { fn({ target }); }
+}
+
 /** 把一条记录渲染进容器。（返回容器，**不是**它的第一个子节点——place() 会把
  * .rec-time 时刻戳插到最前面，所以"第一个子节点"已经不是记录本身了。） */
 function renderEntry(NS: Record<string, any>, container: StubNode, entry: Record<string, unknown>): StubNode {
@@ -2582,11 +2592,11 @@ suite('chat client logic: Tail 的无会话焦点同步', () => {
       h.send({ type: 'sideQuote', sessionId: 'side-b', text: 'wrong tab' });
       h.send({ type: 'sideQuote', sessionId: 'side-a', text: 'for A' });
       assert.deepStrictEqual(h.quotes, ['for A']);
-      assert.strictEqual(h.elements.sideOriginSource.textContent, 'From main-1 · Before rename');
+      assert.strictEqual(h.elements.sideOriginSource.textContent, 'Forked from main-1 · Before rename');
 
       const renamed = side('side-a', 'After rename');
       h.send({ type: 'sessionsChanged', sessions: [renamed, b] });
-      assert.strictEqual(h.elements.sideOriginSource.textContent, 'From main-1 · After rename');
+      assert.strictEqual(h.elements.sideOriginSource.textContent, 'Forked from main-1 · After rename');
       assert.deepStrictEqual(h.focused, ['side-a'], 'a summary refresh does not hydrate again');
 
       h.send({ type: 'focus', summary: b, snapshot: null, meta: null, agentConnected: true });
@@ -2607,13 +2617,13 @@ suite('chat client logic: Tail 的无会话焦点同步', () => {
         sideChat: { parentSessionId: 'main-1', parentTitle, forkedAt: '2026-11-03T00:01:00.000Z' },
       });
       h.send({ type: 'boot', focused: side(null), sessions: [side(null)], snapshot: null, meta: null, agentConnected: true });
-      assert.strictEqual(h.elements.sideOriginSource.textContent, 'From main-1');
+      assert.strictEqual(h.elements.sideOriginSource.textContent, 'Forked from main-1');
 
       h.send({ type: 'sessionsChanged', sessions: [side('   ')] });
-      assert.strictEqual(h.elements.sideOriginSource.textContent, 'From main-1');
+      assert.strictEqual(h.elements.sideOriginSource.textContent, 'Forked from main-1');
 
       h.send({ type: 'sessionsChanged', sessions: [side('Late title')] });
-      assert.strictEqual(h.elements.sideOriginSource.textContent, 'From main-1 · Late title');
+      assert.strictEqual(h.elements.sideOriginSource.textContent, 'Forked from main-1 · Late title');
       assert.ok(h.elements.sideOrigin.title.includes('main-1 · Late title'));
       assert.deepStrictEqual(h.focused, ['side-a']);
     } finally {
@@ -3202,17 +3212,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     const sideList = mk('outline-list');
     const detail = mk('detail-pane');
     detail.hidden = true;
-    const detailHead = mk('detail-pane-head');
-    const title = new StubNode('span');
-    title.className = 'detail-pane-title';
-    title.textContent = 'Details';
-    const kind = new StubNode('span');
-    kind.className = 'detail-pane-kind';
-    kind.hidden = true;
-    detailHead.appendChild(title);
-    detailHead.appendChild(kind);
     const detailBody = mk('detail-pane-body');
-    detail.appendChild(detailHead);
     detail.appendChild(detailBody);
     const files = mk('files-pane');
     files.hidden = true;
@@ -3243,7 +3243,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     const resize = mk('outline-resize');
     const railButton = new StubNode('button');
     return {
-      messages, sidebar, sideHead, sideList, drawer, detail, detailBody, kind,
+      messages, sidebar, sideHead, sideList, drawer, detail, detailBody,
       files, filesBody, filesPath, filesRefresh, railTitle, railButton, resize,
     };
   }
@@ -3288,7 +3288,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     h.NS.detailPane.open('t1');
   }
 
-  test('the context menu offers "Open in details" for every record kind', () => {
+  test('the context menu offers "Open in Details" for every record kind', () => {
     const h = setup();
     addTool(h.NS);
     h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 2, text: 'hi' }, undefined);
@@ -3302,7 +3302,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     };
     for (const id of ['t1', 'u1', 'a1', 't2']) {
       const items = h.NS.contextMenu.itemsFor(nodeOf(id)) as Array<{ label: string }>;
-      assert.ok(items.some(i => i.label === 'Open in details'), `${id} offers Open in details`);
+      assert.ok(items.some(i => i.label === 'Open in Details'), `${id} offers Open in Details`);
     }
   });
 
@@ -3368,7 +3368,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     const node = new StubNode('div');
     node.setAttribute('data-entry-id', 't1');
     const items = h.NS.contextMenu.itemsFor(node) as Array<{ label: string; run: () => void }>;
-    items.find(i => i.label === 'Open in details')!.run();
+    items.find(i => i.label === 'Open in Details')!.run();
 
     assert.strictEqual(h.NS.outline.pane(), 'details');
     assert.strictEqual(h.sidebar.hidden, false, 'the rail is open');
@@ -3542,6 +3542,78 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     assert.strictEqual(props['--vac-detail-card-max-h'], 'none');
   });
 
+  test('clicking a Details card header toggles its body, and the state survives rebuilds', () => {
+    const h = setup();
+    addTool(h.NS);
+    h.NS.transcriptView.append({ id: 'u1', kind: 'user', at: 2, text: 'hi' }, undefined);
+    h.NS.detailPane.setFocus('s1');
+    h.NS.detailPane.open('t1');
+    let card = h.detailBody.querySelector('.detail-card') as StubNode;
+    let toggle = card.querySelector('.detail-card-toggle') as StubNode;
+    let body = card.querySelector('.detail-card-body') as StubNode;
+    assert.strictEqual(body.hidden, false, 'expanded by default');
+    assert.strictEqual(toggle.getAttribute('aria-expanded'), 'true');
+
+    const pinBtn = card.querySelector('.detail-pin-btn') as StubNode;
+    pinBtn.dispatch('click', { preventDefault: () => {}, stopPropagation: () => {} });
+    assert.strictEqual(body.hidden, false, 'clicking Pin does not collapse the card');
+
+    toggle.dispatch('click', { preventDefault: () => {} });
+    assert.strictEqual(body.hidden, true, 'header click collapses');
+    assert.strictEqual(toggle.getAttribute('aria-expanded'), 'false');
+    assert.strictEqual(toggle.querySelector('.detail-card-caret')!.textContent, '\u25b8');
+
+    toggle.dispatch('click', { preventDefault: () => {} });
+    assert.strictEqual(body.hidden, false, 'second click expands again');
+    assert.strictEqual(toggle.querySelector('.detail-card-caret')!.textContent, '\u25be');
+
+    toggle.dispatch('click', { preventDefault: () => {} });
+    h.NS.detailPane.open('u1');
+    card = h.detailBody.querySelectorAll('.detail-card')
+      .find((c: StubNode) => c.getAttribute('data-detail-entry') === 't1') as StubNode;
+    body = card.querySelector('.detail-card-body') as StubNode;
+    toggle = card.querySelector('.detail-card-toggle') as StubNode;
+    assert.strictEqual(body.hidden, true, 'the collapsed state survives a rebuild');
+    assert.strictEqual(toggle.getAttribute('aria-expanded'), 'false');
+  });
+
+  test('Details card inner scrolling is gated by focus like the message panel', () => {
+    const h = setup();
+    openDetails(h);
+    const card = h.detailBody.querySelector('.detail-card') as StubNode;
+    const cardBody = card.querySelector('.detail-card-body') as StubNode;
+    cardBody.scrollHeight = 600;
+    cardBody.clientHeight = 200;
+    cardBody.scrollTop = 0;
+    h.detailBody.scrollHeight = 900;
+    h.detailBody.clientHeight = 300;
+    h.detailBody.scrollTop = 0;
+    const wheel = (dy: number): boolean => {
+      let prevented = false;
+      h.detailBody.dispatch('wheel', {
+        target: cardBody, deltaY: dy, cancelable: true,
+        preventDefault: () => { prevented = true; },
+      });
+      return prevented;
+    };
+
+    assert.strictEqual(wheel(100), true, 'wheel inside a card is routed by the gate');
+    assert.strictEqual(cardBody.scrollTop, 0, 'unfocused card does not scroll itself');
+    assert.strictEqual(h.detailBody.scrollTop, 100, 'the panel scrolls instead');
+
+    dispatchPointerdown(cardBody, h.docListeners);
+    assert.ok(cardBody.className.includes('scroll-active'), 'clicking the card focuses its inner scroller');
+    wheel(100);
+    assert.strictEqual(cardBody.scrollTop, 100, 'focused card scrolls inside');
+    assert.strictEqual(h.detailBody.scrollTop, 100, 'the panel stays put');
+
+    dispatchPointerdown(new StubNode('div'), h.docListeners);
+    assert.ok(!cardBody.className.includes('scroll-active'), 'clicking outside releases focus');
+    wheel(50);
+    assert.strictEqual(cardBody.scrollTop, 100, 'unfocused again');
+    assert.strictEqual(h.detailBody.scrollTop, 150, 'the panel scrolls again');
+  });
+
   test('left-clicking the rail button keeps the icon node attached (no popup desync)', () => {
     const h = setup();
     h.NS.tabs.currentCwd = () => '/work/proj';
@@ -3627,7 +3699,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
       'the expanded child file is rendered');
   });
 
-  test('Files tree right-click offers Open / Add Reference / containing folder / Copy Path', () => {
+  test('Files tree right-click offers Open / Attach to message / reveal / Copy path', () => {
     const h = setup();
     const copied: string[] = [];
     const openedDirectories: string[] = [];
@@ -3643,7 +3715,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     row.setAttribute('data-tree-kind', 'file');
     const items = h.NS.contextMenu.itemsFor(row) as Array<{ label: string; run: () => void }>;
     assert.deepStrictEqual(items.map(i => i.label),
-      ['Open', 'Add Reference', 'Open Containing Folder', 'Copy Path']);
+      ['Open', 'Attach to message', 'Reveal in file manager', 'Copy path']);
 
     items[1].run();
     assert.deepStrictEqual(references, [{ path: '/work/proj/src/main.ts', kind: 'file' }]);
@@ -3654,7 +3726,7 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     assert.deepStrictEqual(copied, ['/work/proj/src/main.ts']);
   });
 
-  test('Open in details from Files mode switches the rail to Details', () => {
+  test('Open in Details from Files mode switches the rail to Details', () => {
     const h = setup();
     h.NS.tabs.currentCwd = () => '/work/proj';
     h.NS.bridge.post = () => {};
@@ -3865,6 +3937,17 @@ suite('chat client logic: history picker filter (stub DOM)', () => {
     assert.strictEqual(tree.drawer.hidden, true, 'a real click elsewhere closes the list');
   });
 
+  test('dragging text out of the search box and releasing outside keeps the drawer open', () => {
+    const { docListeners, tree } = openedPicker();
+    const outside = new StubNode('div');
+    dispatchMousedown(tree.search, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(tree.drawer.hidden, false, 'a press that started inside the drawer is not an outside click');
+    dispatchMousedown(outside, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(tree.drawer.hidden, true, 'a press that started outside still closes it');
+  });
+
   test('rows without a directory get their own bucket, not silence (093)', () => {
     // A row whose directory the agent never reported is not "some other folder" —
     // nothing is known about it. Dropping it silently under a folder filter was a guess
@@ -3880,12 +3963,12 @@ suite('chat client logic: history picker filter (stub DOM)', () => {
     dispatchClick(chip, docListeners);
     const unknown = filterRows(menu).find(r => r.getAttribute('data-filter-key') === '~unknown');
     assert.ok(unknown, 'the menu offers the unknown bucket');
-    assert.ok(unknown!.textContent.includes('Unknown folder') && unknown!.textContent.includes('1 session'),
+    assert.ok(unknown!.textContent.includes('Unknown directory') && unknown!.textContent.includes('1 session'),
       `the bucket carries its own count, got: ${unknown!.textContent}`);
 
     dispatchClick(unknown!, docListeners);
     assert.strictEqual(list.querySelectorAll('.outline-item').length, 1, 'and it filters to exactly those rows');
-    assert.ok(chip.querySelector('.picker-label')!.textContent.includes('Unknown folder'), 'the chip names it');
+    assert.ok(chip.querySelector('.picker-label')!.textContent.includes('Unknown directory'), 'the chip names it');
   });
 
   test('the count line says how many rows the folder filter hid (093)', () => {
@@ -3903,8 +3986,8 @@ suite('chat client logic: history picker filter (stub DOM)', () => {
     const count = tree.list.parentNode!.querySelector('.outline-count') ?? tree.drawer.querySelector('.outline-count');
     const text = count!.textContent;
     assert.ok(text.includes('2 of 4 sessions'), `the filtered count, got: ${text}`);
-    assert.ok(text.includes('1 without a folder'), `the hidden explanation, got: ${text}`);
-    assert.ok(text.includes('from the agent + local sources'), `the source label, got: ${text}`);
+    assert.ok(text.includes('1 without a directory'), `the hidden explanation, got: ${text}`);
+    assert.ok(text.includes('from the agent + local cache'), `the source label, got: ${text}`);
   });
 
   test('a supplement merges into the shown list without replacing it (095)', () => {
@@ -4006,7 +4089,7 @@ suite('chat client logic: history picker filter (stub DOM)', () => {
     // Filtered to the (empty) address-bar directory -> the empty state with the escape.
     const emptyRow = tree.list.querySelector('.outline-item');
     assert.ok(emptyRow, 'the empty state offers the escape');
-    assert.ok(emptyRow!.textContent.includes('Show all folders'), 'the escape is labelled');
+    assert.ok(emptyRow!.textContent.includes('Show all directories'), 'the escape is labelled');
 
     const patches: Array<Record<string, unknown>> = [];
     NS.boot.persistUi = (p: Record<string, unknown>) => { patches.push(p); };
@@ -4261,7 +4344,7 @@ suite('chat client logic: history picker filter (stub DOM)', () => {
     dispatchClick(tree.chip, docListeners);
     assert.deepStrictEqual(
       filterRows(tree.menu).map(row => row.querySelector('.filter-item-label')!.textContent),
-      ['All folders', 'alpha', 'beta', 'zeta'],
+      ['All directories', 'alpha', 'beta', 'zeta'],
       'the folder rows are sorted; All folders stays first',
     );
     assert.strictEqual(tree.restore.hidden, true, 'already filtering the current folder');
@@ -4748,6 +4831,15 @@ suite('chat client logic: composer input bar (stub DOM)', () => {
     assert.strictEqual(contextTip.hidden, true, 'a click outside closes it');
 
     openTip();
+    const outside = new StubNode('div');
+    dispatchMousedown(contextTip, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(contextTip.hidden, false, 'releasing a selection outside the tip does not close it');
+    dispatchMousedown(outside, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(contextTip.hidden, true, 'a fresh outside click still closes it');
+
+    openTip();
     NS.composer.setFocus(session('s-2'), { availableCommands: [], configOptions: [], usage: null });
     assert.strictEqual(contextTip.hidden, true, 'a session without usage clears the tip');
     assert.strictEqual(contextTip.textContent, '', 'and drops the previous session\'s numbers');
@@ -5200,6 +5292,23 @@ suite('chat client logic: draft composer options (stub DOM)', () => {
     assert.strictEqual(input.value, '/compact ', 'and lands the command in the box');
   });
 
+  test('dragging a selection out of the composer and releasing outside keeps the command list open', () => {
+    const { NS, input, slashPopup, slashBtn, docListeners } = draftComposer();
+    NS.composer.setDraft(draft('d1'));
+    NS.composer.setDraftOptions({ draftId: 'd1', ...snapshot() });
+    dispatchClick(slashBtn, docListeners);
+    assert.strictEqual(slashPopup.hidden, false);
+
+    const outside = new StubNode('div');
+    dispatchMousedown(input, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(slashPopup.hidden, false, 'the drag started in the input, so the list stays');
+
+    dispatchMousedown(outside, docListeners);
+    dispatchClick(outside, docListeners);
+    assert.strictEqual(slashPopup.hidden, true, 'a press that started outside still closes it');
+  });
+
   test('picking a value records it instead of messaging the agent', () => {
     const { NS, pickers, posted, docListeners } = draftComposer();
     NS.composer.setDraft(draft('d1'));
@@ -5288,12 +5397,12 @@ suite('chat client logic: draft composer options (stub DOM)', () => {
       .find(node => node.getAttribute('data-category') === 'subagent')!;
     assert.ok(subagent, 'the sub-agent picker is rendered next to the main model picker');
     const btn = subagent.querySelector('.picker-btn')!;
-    assert.strictEqual(btn.title, 'Sub Agent: Same as main agent');
+    assert.strictEqual(btn.title, 'Sub-agent: Same as main agent');
     assert.strictEqual(btn.textContent, 'Main', '默认态压缩显示 Main，完整说明在 title');
     dispatchClick(btn, docListeners);
     const labels = subagent.querySelectorAll('.picker-item')
       .map(item => (item.querySelector('.picker-item-label') ?? item).textContent);
-    assert.deepStrictEqual(labels, ['Same as main', 'Model One', 'Model Two']);
+    assert.deepStrictEqual(labels, ['Same as main agent', 'Model One', 'Model Two']);
 
     const picked = subagent.querySelectorAll('.picker-item')
       .find(item => item.textContent.includes('Model Two'))!;
@@ -5302,7 +5411,7 @@ suite('chat client logic: draft composer options (stub DOM)', () => {
     const updated = pickers.querySelectorAll('.picker')
       .find(node => node.getAttribute('data-category') === 'subagent')!;
     assert.strictEqual(updated.querySelector('.picker-btn')!.textContent, 'Model Two');
-    assert.strictEqual(updated.querySelector('.picker-btn')!.title, 'Sub Agent: Model Two');
+    assert.strictEqual(updated.querySelector('.picker-btn')!.title, 'Sub-agent: Model Two');
 
     input.value = 'go';
     dispatchClick(sendBtn, docListeners);
@@ -7261,7 +7370,7 @@ suite('chat client logic: connect card (stub DOM, )', () => {
       NS.stateCard.beginCreating();
       assert.strictEqual(NS.stateCard.phase(), 'creating');
       assert.match(String(els.stateTitle.textContent), /Creating this session/);
-      assert.match(String(els.stateHint.textContent), /waits for it/);
+      assert.match(String(els.stateHint.textContent), /will be sent when it/);
       assert.strictEqual(els.stateBusy.hidden, false, 'a spinner while the session is made');
       assert.strictEqual(els.stateCard.getAttribute('aria-busy'), 'true');
       assert.strictEqual(els.stateActions.hidden, true, 'no Connect button on offer here');
@@ -9600,8 +9709,8 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     user.setAttribute('data-entry-id', 'u1');
     const items = NS.contextMenu.itemsFor(user) as Array<{ label: string; run: (event?: unknown) => void }>;
     assert.ok(!items.some(i => i.label === 'Fork from here'), 'a user record is not a fork point');
-    const rewind = items.find(i => i.label === 'Rewind to here');
-    assert.ok(rewind, `expected Rewind to here, got: ${labels(items)}`);
+    const rewind = items.find(i => i.label === 'Rewind conversation to here');
+    assert.ok(rewind, `expected Rewind conversation to here, got: ${labels(items)}`);
 
     rewind.run();
     assert.deepStrictEqual(posted, [], 'the rewind waits for the confirmation');
@@ -9647,7 +9756,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     messages.appendChild(record);
 
     const items = NS.contextMenu.itemsFor(record) as Array<{ label: string; run: () => void }>;
-    const open = items.find(item => item.label === 'Side Chat with Selection');
+    const open = items.find(item => item.label === 'Open Side Chat with selection');
     assert.ok(open, `expected the Side selection action, got: ${labels(items)}`);
     current = 'main-2';
     selected = 'changed after opening';
@@ -9659,11 +9768,11 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
 
     selected = '';
     assert.ok(!NS.contextMenu.itemsFor(record).some((item: { label: string }) =>
-      item.label === 'Side Chat with Selection'), 'an empty selection has no Side action');
+      item.label === 'Open Side Chat with selection'), 'an empty selection has no Side action');
     selected = 'outside messages';
     const outside = new StubNode('div');
     assert.ok(!NS.contextMenu.itemsFor(outside).some((item: { label: string }) =>
-      item.label === 'Side Chat with Selection'), 'selections outside the transcript have no Side action');
+      item.label === 'Open Side Chat with selection'), 'selections outside the transcript have no Side action');
   });
 
   test('Side Chat hides both recursive Side and ordinary message fork actions', () => {
@@ -9678,7 +9787,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     messages.appendChild(record);
 
     const items = NS.contextMenu.itemsFor(record) as Array<{ label: string }>;
-    assert.ok(!items.some(item => item.label === 'Side Chat with Selection'));
+    assert.ok(!items.some(item => item.label === 'Open Side Chat with selection'));
     assert.ok(!items.some(item => item.label === 'Fork from here'));
   });
 
@@ -9727,7 +9836,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     row.appendChild(label);
 
     const items = NS.contextMenu.itemsFor(label) as Array<{ label: string; disabled?: boolean; run: () => void }>;
-    assert.strictEqual(labels(items), 'Copy', '这一格只有 Copy');
+    assert.strictEqual(labels(items), 'Copy message', '大纲行复制的是这条消息的正文');
     assert.ok(!items[0].disabled, '没有选区也必须可点');
     items[0].run();
     assert.deepStrictEqual(posted, [{ type: 'copy', text }], '拷的是整条正文');
@@ -9740,12 +9849,12 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     addr.textContent = 'D:\\\\work\\\\demo';
 
     const items = NS.contextMenu.itemsFor(addr) as Array<{ label: string; run: () => void }>;
-    assert.strictEqual(labels(items), 'Copy');
+    assert.strictEqual(labels(items), 'Copy path', '地址栏复制的是它显示的路径');
     items[0].run();
     assert.deepStrictEqual(posted, [{ type: 'copy', text: 'D:\\\\work\\\\demo' }]);
   });
 
-  test('会话 tab：Rename 置顶 / Mark as unread / 新建 / Duplicate / Copy cwd / Copy ID / Close 置底', () => {
+  test('会话 tab：Rename 置顶 / Mark as unread / 新建 / Fork this session / Copy cwd / Copy ID / Close 置底', () => {
     const { NS, posted, pop } = withEntry();
     // 这两条是会话作用域消息（宿主按 sessionId 校验后处理），桩里也要接住。
     NS.bridge.postForSession = (message: Record<string, unknown>) => { posted.push(message); };
@@ -9762,8 +9871,8 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
       label: string; disabled?: boolean; separator?: boolean; run: (event?: unknown) => void;
     }>).filter(item => !item.separator);
     assert.strictEqual(labels(items),
-      'Rename / Mark as unread / New Session to the Right / New Session in This Folder / Duplicate / '
-      + 'Group / Open working directory / Copy working directory / Copy Session ID / Close');
+      'Rename / Mark as unread / New session to the right / New session in this directory / Fork this session / '
+      + 'Group / Reveal working directory / Copy working directory / Copy session ID / Close');
 
     // 0 Rename：先出面板内输入浮层，提交时才发消息。
     items[0].run();
@@ -9822,7 +9931,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     unreadTab.appendChild(unreadDot);
     const unreadItems = NS.contextMenu.itemsFor(unreadDot) as Array<{ label: string; disabled?: boolean }>;
     assert.strictEqual(unreadItems.find(i => i.label === 'Mark as unread')!.disabled, true);
-    assert.strictEqual(unreadItems.find(i => i.label === 'Open working directory')!.disabled, true);
+    assert.strictEqual(unreadItems.find(i => i.label === 'Reveal working directory')!.disabled, true);
     assert.strictEqual(unreadItems.find(i => i.label === 'Copy working directory')!.disabled, true);
 
     const draft = new StubNode('button');
@@ -9832,7 +9941,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     assert.strictEqual(labels(draftItems), 'Close', '草稿没有会话可新建/复制/改名');
   });
 
-  // [CUSTOM- 2026-12-22 组内右键新建 / Duplicate 自动并入源会话所在分组。
+  // [CUSTOM- 2026-12-22 组内右键新建 / Fork this session 自动并入源会话所在分组。
   test('tab menu inside a group creates drafts and duplicates inside that group', () => {
     const { NS, posted } = withEntry();
     NS.bridge.postForSession = (message: Record<string, unknown>) => { posted.push(message); };
@@ -9855,10 +9964,10 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     const items = NS.contextMenu.itemsFor(tab) as Array<{
       label: string; run: (event?: unknown) => void;
     }>;
-    items.find(i => i.label === 'New Session to the Right')!.run();
-    items.find(i => i.label === 'New Session in This Folder')!.run();
+    items.find(i => i.label === 'New session to the right')!.run();
+    items.find(i => i.label === 'New session in this directory')!.run();
     assert.deepStrictEqual(placed, [['d9', 's1', 'g1'], ['d9', 's1', 'g1']]);
-    items.find(i => i.label === 'Duplicate')!.run();
+    items.find(i => i.label === 'Fork this session')!.run();
     assert.deepStrictEqual(posted, [
       { type: 'duplicateSession', sessionId: 's1', groupId: 'g1' },
     ]);
@@ -9879,7 +9988,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     }>;
     const groupMenu = items.find(i => i.label === 'Group');
     assert.ok(groupMenu && groupMenu.children, `the tab menu has a Group submenu: ${labels(items)}`);
-    const create = groupMenu!.children!.find(i => i.label === 'New Group…');
+    const create = groupMenu!.children!.find(i => i.label === 'New group…');
     assert.ok(create, 'new group lives in the submenu');
     create!.run({});
     pop.input.value = 'Core';
@@ -9895,23 +10004,23 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
 
     items = NS.contextMenu.itemsFor(tab) as typeof items;
     const groupMenu2 = items.find(i => i.label === 'Group')!;
-    assert.ok(groupMenu2.children!.some(i => i.label === 'In Group: Core' && i.disabled),
+    assert.ok(groupMenu2.children!.some(i => i.label === 'Move to Core' && i.disabled),
       `the current group is shown disabled: ${labels(groupMenu2.children!)}`);
-    assert.ok(groupMenu2.children!.some(i => i.label === 'Remove from Group'));
+    assert.ok(groupMenu2.children!.some(i => i.label === 'Remove from group'));
 
     const pill = new StubNode('button');
     pill.className = 'tab-group-pill';
     pill.setAttribute('data-group-pill', '');
     pill.setAttribute('data-group-id', groupId);
     const pillItems = NS.contextMenu.itemsFor(pill) as typeof items;
-    assert.strictEqual(pillItems[0].label, 'Rename Group…');
-    const colorMenu = pillItems.find(i => i.label === 'Color');
+    assert.strictEqual(pillItems[0].label, 'Rename group…');
+    const colorMenu = pillItems.find(i => i.label === 'Group color');
     assert.ok(colorMenu && colorMenu.children, 'colors live in a submenu');
     assert.ok(colorMenu!.children!.some(i => i.label === 'Blue' && i.disabled && i.swatch));
     colorMenu!.children!.find(i => i.label === 'Purple')!.run();
     const recolored = posted.filter(m => m.type === 'setUiPref').pop() as typeof saved;
     assert.strictEqual(recolored.tabGroups.groups[0].color, 'purple');
-    assert.ok(pillItems.some(i => i.label === 'Delete Group'));
+    assert.ok(pillItems.some(i => i.label === 'Delete group'));
   });
 
   // [CUSTOM- 2026-12-03 用户报：鼠标从一级菜单移向二级菜单、还没点菜单就消失了。
@@ -9930,7 +10039,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     groupParent.dispatch('mouseenter', {});
     const sub = ctxMenu.childNodes.find(c => c.className === 'ctx-submenu')!;
     assert.strictEqual(sub.hidden, false, 'hovering the parent opens the submenu');
-    const child = sub.childNodes.find(c => c.textContent.includes('New Group'))!;
+    const child = sub.childNodes.find(c => c.textContent.includes('New group'))!;
     assert.ok(child, 'the submenu has its first child');
     child.dispatch('mouseenter', {});
     assert.strictEqual(sub.hidden, false, 'hovering a child must not close its own submenu');
@@ -9944,7 +10053,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     tab.setAttribute('data-session-id', 'side-1');
     tab.setAttribute('data-cwd', '/work/main');
     const items = NS.contextMenu.itemsFor(tab) as Array<{ label: string }>;
-    assert.strictEqual(labels(items), 'Open working directory / Copy working directory / Copy Session ID / Close');
+    assert.strictEqual(labels(items), 'Reveal working directory / Copy working directory / Copy session ID / Close');
   });
 
   test('历史列表行：右键也给 Archive / Delete / Rename（键盘用户的入口）', () => {
@@ -9956,7 +10065,7 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     row.setAttribute('data-open-title', 'alpha one');
 
     const items = NS.contextMenu.itemsFor(row) as Array<{ label: string; run: () => void }>;
-    assert.strictEqual(labels(items), 'Archive / Delete / Rename');
+    assert.strictEqual(labels(items), 'Hide from history / Delete / Rename');
     items[0].run();
     items[1].run();
     assert.deepStrictEqual(posted.filter(m => m.type === 'deleteSession'), [],
@@ -10009,6 +10118,22 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     assert.strictEqual(menu.hidden, true, 'scroll elsewhere still dismisses');
   });
 
+  test('scrolling the context menu itself keeps it open', () => {
+    const menu = new StubNode('div');
+    menu.className = 'ctx-menu';
+    const items = new StubNode('div');
+    items.className = 'ctx-items';
+    menu.appendChild(items);
+    const h = loadClient({ ctxMenu: menu });
+    h.NS.contextMenu.install();
+    for (const listener of h.docListeners.contextmenu ?? []) {
+      listener({ target: items, clientX: 4, clientY: 4, preventDefault: () => {} });
+    }
+    assert.strictEqual(menu.hidden, false, 'the menu opens');
+    for (const listener of h.docListeners.scroll ?? []) { listener({ target: items }); }
+    assert.strictEqual(menu.hidden, false, 'a long menu scrolling inside itself stays open');
+  });
+
   test('streaming scroll inside the transcript does not dismiss an open popover', () => {
     const messages = new StubNode('div');
     messages.className = 'messages';
@@ -10026,6 +10151,59 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
 
     for (const listener of h.docListeners.scroll ?? []) { listener({ target: new StubNode('div') }); }
     assert.strictEqual(pop.root.hidden, true, 'scroll elsewhere still dismisses');
+  });
+
+  test('scrolling inside the popover (e.g. a long rename input) does not dismiss it', () => {
+    const pop = popoverElements();
+    const h = loadClient({ popover: pop.root });
+    h.NS.popover.install();
+    h.NS.popover.prompt({
+      title: 'Rename Session', value: 'an extremely long session title',
+      anchor: new StubNode('button'), onSubmit: () => {},
+    });
+    assert.strictEqual(pop.root.hidden, false, 'the popover opens');
+
+    for (const listener of h.docListeners.scroll ?? []) { listener({ target: pop.input }); }
+    assert.strictEqual(pop.root.hidden, false, 'the input scrolling itself leaves the popover open');
+    for (const listener of h.docListeners.scroll ?? []) { listener({ target: pop.message }); }
+    assert.strictEqual(pop.root.hidden, false, 'scrolling the popover message leaves it open');
+
+    for (const listener of h.docListeners.scroll ?? []) { listener({ target: new StubNode('div') }); }
+    assert.strictEqual(pop.root.hidden, true, 'scroll elsewhere still dismisses');
+  });
+
+  test('dragging a selection out of the popover and releasing outside does not dismiss it', () => {
+    const pop = popoverElements();
+    const h = loadClient({ popover: pop.root });
+    h.NS.popover.install();
+    h.NS.popover.prompt({
+      title: 'Rename Session', value: 'alpha', anchor: new StubNode('button'), onSubmit: () => {},
+    });
+    const outside = new StubNode('div');
+
+    // mousedown in the input, mouseup outside: the browser targets click at the common ancestor.
+    dispatchMousedown(pop.input, h.docListeners);
+    dispatchClick(outside, h.docListeners);
+    assert.strictEqual(pop.root.hidden, false, 'a drag-selection release outside is not an outside click');
+
+    // A real outside click (press also outside) still dismisses.
+    dispatchMousedown(outside, h.docListeners);
+    dispatchClick(outside, h.docListeners);
+    assert.strictEqual(pop.root.hidden, true, 'a press that started outside still closes it');
+  });
+
+  test('a keyboard-triggered click outside still dismisses the popover', () => {
+    const pop = popoverElements();
+    const h = loadClient({ popover: pop.root });
+    h.NS.popover.install();
+    h.NS.popover.prompt({
+      title: 'Rename Session', value: 'alpha', anchor: new StubNode('button'), onSubmit: () => {},
+    });
+    // An earlier press inside must not swallow a keyboard click (detail === 0).
+    dispatchMousedown(pop.input, h.docListeners);
+    const outside = new StubNode('div');
+    for (const fn of h.docListeners.click ?? []) { fn({ target: outside, detail: 0 }); }
+    assert.strictEqual(pop.root.hidden, true, 'keyboard activation outside closes it');
   });
 });
 
@@ -10765,14 +10943,14 @@ suite('chat client logic: agent map (stub DOM)', () => {
       children: [{ agentId: 'grand-1', parentId: 'child-1', title: 'Inner', state: 'idle' }],
     }]));
     assert.strictEqual(h.btn.hidden, false);
-    assert.strictEqual(h.btn.textContent, '2 Agents', '总数含孙 agent；运行中数量进 tooltip / class');
-    assert.strictEqual(h.btn.title, '2 agents · 1 running');
+    assert.strictEqual(h.btn.textContent, '2 sub-agents', '总数含孙 agent；运行中数量进 tooltip / class');
+    assert.strictEqual(h.btn.title, '2 sub-agents · 1 running');
     assert.ok((h.btn.className || '').split(/\s+/).includes('running'), '有运行中的 agent 时高亮');
     assert.ok(h.btn.querySelector('.picker-icon'), '徽标使用与 picker 相同的图标槽');
 
     dispatchClick(h.btn, h.docListeners);
     assert.strictEqual(h.panel.hidden, false, '点徽标打开面板');
-    assert.strictEqual(h.subtitle.textContent, '2 agents · click an agent for details');
+    assert.strictEqual(h.subtitle.textContent, '2 sub-agents · click one for details');
     const rows = h.list.querySelectorAll('.agent-map-row');
     assert.strictEqual(rows.length, 2, '孙 agent 缩进成第二行');
     assert.strictEqual(rows[0].querySelector('.agent-map-name')!.textContent, 'Explorer');
@@ -10802,8 +10980,8 @@ suite('chat client logic: agent map (stub DOM)', () => {
     h.NS.agentMap.setSnapshot(snapshot([{
       agentId: 'child-1', parentId: 's1', state: 'idle', canCancel: false,
     }], 0));
-    assert.strictEqual(h.btn.textContent, '1 Agent', '历史 agent 仍在：显示总数而不是 0');
-    assert.strictEqual(h.btn.title, '1 agent · 0 running');
+    assert.strictEqual(h.btn.textContent, '1 sub-agent', '历史 sub-agent 仍在：显示总数而不是 0');
+    assert.strictEqual(h.btn.title, '1 sub-agent · 0 running');
     assert.ok(!(h.btn.className || '').split(/\s+/).includes('running'), '没有运行中时不加 running 类');
     dispatchClick(h.btn, h.docListeners);
     assert.strictEqual(h.list.querySelector('.agent-map-time')!.textContent, '—');
@@ -10853,6 +11031,14 @@ suite('chat client logic: agent map (stub DOM)', () => {
     const outside = new StubNode('div');
     dispatchClick(outside, h.docListeners);
     assert.strictEqual(h.panel.hidden, true, '点外面收起');
+
+    dispatchClick(h.btn, h.docListeners);
+    dispatchMousedown(h.panel, h.docListeners);
+    dispatchClick(outside, h.docListeners);
+    assert.strictEqual(h.panel.hidden, false, '面板内按下、面板外松手不算点外面');
+    dispatchMousedown(outside, h.docListeners);
+    dispatchClick(outside, h.docListeners);
+    assert.strictEqual(h.panel.hidden, true, '真正点外面仍收起');
 
     dispatchClick(h.btn, h.docListeners);
     const event = {
@@ -11245,6 +11431,12 @@ suite('chat client logic: settings panel (stub DOM)', () => {
     };
     (els.settingsOverlay as any).hidden = true;
     (els.settingsSubOverlay as any).hidden = true;
+    const panelEl = new StubNode('div');
+    panelEl.className = 'settings-panel';
+    els.settingsOverlay.appendChild(panelEl);
+    const subPanelEl = new StubNode('div');
+    subPanelEl.className = 'settings-sub-panel';
+    els.settingsSubOverlay.appendChild(subPanelEl);
     const { NS, docListeners } = loadClient(els);
     const posted: Array<Record<string, unknown>> = [];
     NS.bridge.post = (message: Record<string, unknown>) => { posted.push(message); };
@@ -11500,6 +11692,22 @@ suite('chat client logic: settings panel (stub DOM)', () => {
     NS.settingsPanel.open();
     els.settingsOverlay.dispatch('click', { target: els.settingsOverlay });
     assert.strictEqual((els.settingsOverlay as any).hidden, true, 'clicking the backdrop closes it');
+  });
+
+  test('dragging a selection from the panel onto the backdrop keeps the panel open', () => {
+    const { NS, els, docListeners } = panel();
+    NS.settingsPanel.open();
+    NS.settingsPanel.setItems(items);
+    const panelEl = els.settingsOverlay.querySelector('.settings-panel') as StubNode;
+    const input = new StubNode('input');
+    panelEl.appendChild(input);
+    dispatchMousedown(input, docListeners);
+    els.settingsOverlay.dispatch('click', { target: els.settingsOverlay });
+    assert.strictEqual((els.settingsOverlay as any).hidden, false,
+      'a press that started inside the panel is not a backdrop click');
+    dispatchMousedown(els.settingsOverlay, docListeners);
+    els.settingsOverlay.dispatch('click', { target: els.settingsOverlay });
+    assert.strictEqual((els.settingsOverlay as any).hidden, true, 'a real backdrop click still closes it');
   });
 });
 
@@ -12145,7 +12353,7 @@ suite('chat client logic: provider sessions in the model picker (stub DOM)', () 
     dispatchClick(subagent.querySelector('.picker-btn')!, h.docListeners);
     const items = subagent.querySelectorAll('.picker-item');
     assert.deepStrictEqual(items.map(item => (item.querySelector('.picker-item-label') ?? item).textContent),
-      ['Same as main', 'M1', 'M2']);
+      ['Same as main agent', 'M1', 'M2']);
     h.posted.length = 0;
     dispatchClick(items[2], h.docListeners);
     assert.deepStrictEqual(h.posted, [{ type: 'setSubagentModel', sessionId: 's1', modelId: 'm2' }]);
@@ -12162,7 +12370,7 @@ suite('chat client logic: provider sessions in the model picker (stub DOM)', () 
     const updated = h.pickers.querySelectorAll('.picker')
       .find(node => node.getAttribute('data-category') === 'subagent')!;
     assert.strictEqual(updated.querySelector('.picker-btn')!.textContent, 'M2');
-    assert.strictEqual(updated.querySelector('.picker-btn')!.title, 'Sub Agent: M2');
+    assert.strictEqual(updated.querySelector('.picker-btn')!.title, 'Sub-agent: M2');
   });
 
   test('switching to another provider asks for confirmation and copies context by default', () => {

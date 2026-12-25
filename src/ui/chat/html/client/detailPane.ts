@@ -1,7 +1,7 @@
 // [CUSTOM- Details 栏：右侧边栏里的卡片检视区。
 //
 // 支持两种卡片来源：
-// · Open in details 临时激活的卡片（高亮框，默认显示在最上）；
+// · Open in Details 临时激活的卡片（高亮框，默认显示在最上）；
 // · 用户 Pin 的卡片（按 Pin 时间倒序排列，跨焦点/重载按会话保留）。
 // Pin 卡片与临时卡片用同一套副本渲染器；所有记录类型都通过 transcriptView.renderCopy 渲染。
 //
@@ -17,7 +17,6 @@ export const detailPaneClient = `
 
   var root = null;        // #detailPane
   var bodyEl = null;      // .detail-pane-body（独立滚动）
-  var kindEl = null;      // .detail-pane-kind
   var currentSessionId = null;
   var currentActiveId = null;
   // 按会话记"Open in details 临时激活/最后检视过哪一条"（客户端本地，随 vscode.setState 存活）。
@@ -26,6 +25,12 @@ export const detailPaneClient = `
   var pinnedBySession = {};
   var cards = {};
   var renderedOrder = [];
+  // 卡片标题栏展开/收起状态（按 entryId 记；重建卡片时沿用）。
+  var collapsedByEntry = {};
+  // 焦点门控：只有点进某张 Details 卡片，它的 .detail-card-body 才吃滚轮（与消息面板一致）。
+  var activeScroller = null;
+  var activeEntryId = null;
+  var ACTIVE_CLASS = 'scroll-active';
 
   /** IME 合成中（含死键 / AltGraph）的 Escape 属于输入法，不是详情栏的快捷键。 */
   function composing(event) {
@@ -132,15 +137,44 @@ export const detailPaneClient = `
     NS.dom.clear(bodyEl);
     cards = {};
     renderedOrder = [];
+    activeScroller = null;
+    activeEntryId = null;
     bodyEl.appendChild(NS.dom.el('div', 'detail-empty', 'Open a card\\u2019s details\\u2026'));
-    if (kindEl) { kindEl.textContent = ''; kindEl.hidden = true; }
   }
 
-  function updateKind(activeId) {
-    if (!kindEl) { return; }
-    var label = activeId ? typeLabelOf(activeId) : '';
-    kindEl.textContent = label;
-    kindEl.hidden = !label;
+  function isVertScrollable(node) {
+    if (!node) { return false; }
+    if (node.hidden) { return false; }
+    if (!window.getComputedStyle) { return node.scrollHeight > node.clientHeight + 1; }
+    var cs = window.getComputedStyle(node);
+    if (!cs || (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll')) { return false; }
+    return node.scrollHeight > node.clientHeight + 1;
+  }
+
+  function clearActive() {
+    if (activeScroller && activeScroller.classList) { activeScroller.classList.remove(ACTIVE_CLASS); }
+    activeScroller = null;
+    activeEntryId = null;
+  }
+
+  function setActive(scroller, entryId) {
+    if (activeScroller === scroller && activeEntryId === entryId) { return; }
+    if (activeScroller && activeScroller.classList) { activeScroller.classList.remove(ACTIVE_CLASS); }
+    activeScroller = scroller;
+    activeEntryId = entryId || null;
+    if (activeScroller && activeScroller.classList) { activeScroller.classList.add(ACTIVE_CLASS); }
+  }
+
+  /** Re-attach the active ring after a rebuild; drop it when the card is gone/collapsed/not scrollable. */
+  function reclaimActive() {
+    if (!activeEntryId) { activeScroller = null; return; }
+    var rec = cards[activeEntryId];
+    if (!rec || !rec.body || rec.body.hidden || !isVertScrollable(rec.body)) { clearActive(); return; }
+    if (activeScroller && activeScroller !== rec.body && activeScroller.classList) {
+      activeScroller.classList.remove(ACTIVE_CLASS);
+    }
+    activeScroller = rec.body;
+    if (activeScroller.classList) { activeScroller.classList.add(ACTIVE_CLASS); }
   }
 
   function renderCopy(entryId) {
@@ -152,11 +186,22 @@ export const detailPaneClient = `
     var entry = entryOf(entryId);
     if (!entry) { return null; }
     var pinned = pinnedSet.indexOf(entryId) >= 0;
+    var collapsed = collapsedByEntry[entryId] === true;
     var card = NS.dom.el('div', 'detail-card' + (pinned ? ' pinned' : '') + (activeId === entryId ? ' current' : ''));
     card.setAttribute('data-detail-entry', entryId);
     var head = NS.dom.el('div', 'detail-card-head');
+    var toggleBtn = NS.dom.el('button', 'detail-card-toggle');
+    toggleBtn.type = 'button';
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    var caret = NS.dom.el('span', 'detail-card-caret', collapsed ? '\\u25b8' : '\\u25be');
+    toggleBtn.appendChild(caret);
     var kind = NS.dom.el('span', 'detail-card-kind', typeLabelOf(entryId));
-    head.appendChild(kind);
+    toggleBtn.appendChild(kind);
+    toggleBtn.addEventListener('click', function (event) {
+      if (event && event.preventDefault) { event.preventDefault(); }
+      toggleCollapse(entryId);
+    });
+    head.appendChild(toggleBtn);
     var pinBtn = NS.dom.el('button', 'detail-pin-btn' + (pinned ? ' pinned' : ''));
     pinBtn.type = 'button';
     pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
@@ -175,11 +220,15 @@ export const detailPaneClient = `
     head.appendChild(pinBtn);
     card.appendChild(head);
     var body = NS.dom.el('div', 'detail-card-body');
+    if (collapsed) { body.hidden = true; }
     var copyNode = renderCopy(entryId);
     if (copyNode) { body.appendChild(copyNode); }
     card.appendChild(body);
     cards[entryId] = {
       card: card,
+      head: head,
+      toggleBtn: toggleBtn,
+      caret: caret,
       body: body,
       copy: copyNode,
       kind: kind,
@@ -188,6 +237,17 @@ export const detailPaneClient = `
       pinIcon: pinIcon
     };
     return card;
+  }
+
+  function toggleCollapse(entryId) {
+    var rec = cards[entryId];
+    if (!rec || !rec.body) { return; }
+    var next = rec.body.hidden !== true;
+    rec.body.hidden = next;
+    collapsedByEntry[entryId] = next;
+    if (rec.toggleBtn) { rec.toggleBtn.setAttribute('aria-expanded', next ? 'false' : 'true'); }
+    if (rec.caret) { rec.caret.textContent = next ? '\\u25b8' : '\\u25be'; }
+    if (next && activeEntryId === entryId) { clearActive(); }
   }
 
   function updateCardMeta(entryId, activeId, pinnedSet) {
@@ -224,7 +284,7 @@ export const detailPaneClient = `
     }
     if (same && renderedOrder.length > 0) {
       for (var i = 0; i < ids.length; i++) { updateCardMeta(ids[i], state.active, state.pinned); }
-      updateKind(state.active);
+      reclaimActive();
       return;
     }
     var scrollTop = bodyEl.scrollTop || 0;
@@ -243,7 +303,7 @@ export const detailPaneClient = `
       }
     }
     bodyEl.scrollTop = scrollTop;
-    updateKind(state.active);
+    reclaimActive();
   }
 
   function syncFromMemory() {
@@ -285,6 +345,7 @@ export const detailPaneClient = `
   function open(entryId) {
     if (!entryOf(entryId)) { return; }
     var wasPinned = pinnedFor(currentSessionId).indexOf(entryId) >= 0;
+    if (currentActiveId !== entryId) { clearActive(); }
     currentActiveId = entryId;
     rememberActive(entryId);
     if (NS.outline && NS.outline.openRail) { NS.outline.openRail(); }
@@ -317,6 +378,7 @@ export const detailPaneClient = `
   /** Transcript reset / hydrate: detail copies point at nodes that no longer exist. */
   function onTranscriptReset() {
     currentActiveId = null;
+    clearActive();
     if (bodyEl) { showEmpty(); }
   }
 
@@ -444,12 +506,60 @@ export const detailPaneClient = `
     }
   }
 
+  /** Wheel gate: unfocused cards let the outer Details pane scroll; only the focused card scrolls itself. */
+  function onWheel(event) {
+    if (!bodyEl || !event) { return; }
+    if (event.ctrlKey || event.metaKey || event.shiftKey) { return; }
+    var delta = Number(event.deltaY);
+    if (!delta || event.cancelable === false) { return; }
+    var target = event.target;
+    if (!target || !bodyEl.contains || !bodyEl.contains(target)) { return; }
+    var card = target.closest ? target.closest('.detail-card') : null;
+    if (!card) { return; }
+    if (event.preventDefault) { event.preventDefault(); }
+    var id = card.getAttribute('data-detail-entry');
+    var body = card.querySelector ? card.querySelector('.detail-card-body') : null;
+    if (activeScroller && activeEntryId && activeEntryId === id && body && isVertScrollable(body)) {
+      var innerMax = body.scrollHeight - body.clientHeight;
+      if (innerMax < 0) { innerMax = 0; }
+      var innerNext = (body.scrollTop || 0) + delta;
+      if (innerNext < 0) { innerNext = 0; }
+      if (innerNext > innerMax) { innerNext = innerMax; }
+      body.scrollTop = innerNext;
+      return;
+    }
+    var outerMax = bodyEl.scrollHeight - bodyEl.clientHeight;
+    if (outerMax < 0) { outerMax = 0; }
+    var outerNext = (bodyEl.scrollTop || 0) + delta;
+    if (outerNext < 0) { outerNext = 0; }
+    if (outerNext > outerMax) { outerNext = outerMax; }
+    bodyEl.scrollTop = outerNext;
+  }
+
+  /** Clicking a Details card focuses its inner scroller; clicking elsewhere gives it back. */
+  function onPointerDown(event) {
+    if (!bodyEl) { return; }
+    var target = event && event.target;
+    if (!target || !bodyEl.contains || !bodyEl.contains(target)) { clearActive(); return; }
+    var card = target.closest ? target.closest('.detail-card') : null;
+    if (!card) { clearActive(); return; }
+    var id = card.getAttribute('data-detail-entry');
+    var body = card.querySelector ? card.querySelector('.detail-card-body') : null;
+    if (body && !body.hidden && isVertScrollable(body)) { setActive(body, id); }
+    else { clearActive(); }
+  }
+
   function init() {
     root = NS.dom.qs('detailPane');
     bodyEl = root && root.querySelector ? root.querySelector('.detail-pane-body') : null;
-    kindEl = root && root.querySelector ? root.querySelector('.detail-pane-kind') : null;
     readPrefs();
     showEmpty();
+    if (bodyEl && bodyEl.addEventListener) {
+      bodyEl.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    }
+    if (document.addEventListener) {
+      document.addEventListener('pointerdown', onPointerDown, true);
+    }
   }
 
   NS.detailPane = {

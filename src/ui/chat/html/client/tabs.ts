@@ -943,8 +943,9 @@ export const tabsClient = `
       // and these floaters are position:fixed — they do not drift with it.
       if (NS.dom.isTranscriptScroll && NS.dom.isTranscriptScroll(event)) { return; }
       hideTip();
-      var insideMenu = !!(defaultAgentMenu && event && event.target
-        && defaultAgentMenu.contains && defaultAgentMenu.contains(event.target));
+      var insideMenu = !!(event && event.target
+        && ((defaultAgentMenu && defaultAgentMenu.contains && defaultAgentMenu.contains(event.target))
+          || (draftAgentMenu && draftAgentMenu.contains && draftAgentMenu.contains(event.target))));
       if (!insideMenu) { closeDefaultAgentMenu(); closeDraftAgentMenu(); }
     }, true);
     window.addEventListener('resize', function () {
@@ -2086,9 +2087,9 @@ export const tabsClient = `
               .concat(model.restore.app ? [{ text: '(' + model.restore.app + ')', dim: true }] : [])
               .concat([{ text: '(not loaded yet \\u2014 click to open)', dim: true }])
             : (side
-              ? [{ text: 'From ' + (model.summary.sideChat.parentTitle || model.summary.sideChat.parentSessionId) },
+              ? [{ text: 'Forked from ' + (model.summary.sideChat.parentTitle || model.summary.sideChat.parentSessionId) },
                 { text: 'Side: ' + model.id, dim: true, icon: tipAgentKind },
-                { text: 'Inherited: ' + model.summary.sideChat.forkedAt, dim: true }]
+                { text: 'Forked at: ' + model.summary.sideChat.forkedAt, dim: true }]
               : [{ text: label }, { text: model.id, dim: true, icon: tipAgentKind }]));
 
         // [CUSTOM- 目录标识：dot 里写目录缩写，一个字母一个 span

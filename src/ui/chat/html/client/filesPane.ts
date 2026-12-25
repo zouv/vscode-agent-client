@@ -142,7 +142,7 @@ export const filesPaneClient = `
     }
     var children = entriesByPath[path] || [];
     if (children.length === 0) {
-      childrenBox.appendChild(NS.dom.el('div', 'files-empty', 'Empty folder'));
+      childrenBox.appendChild(NS.dom.el('div', 'files-empty', 'Empty directory'));
       return;
     }
     for (var i = 0; i < children.length; i++) {
@@ -171,7 +171,7 @@ export const filesPaneClient = `
       return;
     }
     if (entries.length === 0) {
-      listEl.appendChild(NS.dom.el('div', 'files-empty', 'Empty folder'));
+      listEl.appendChild(NS.dom.el('div', 'files-empty', 'Empty directory'));
       return;
     }
     for (var i = 0; i < entries.length; i++) {

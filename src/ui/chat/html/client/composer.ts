@@ -241,10 +241,12 @@ export const composerClient = `
       if (!addMenu || !addMenu.contains(event.target)) { closeAddMenu(); }
       // [CUSTOM- '/' 命令面板：点弹层与输入框之外的任意位置都收起（此前只有输入框里
       // 按 Esc 才关）。点输入框本身不关 —— 那是在改查询词，列表还得跟着过滤。
+      // [CUSTOM- 2026-12-25] 在输入框 / 弹层里拖选文字、在外面松手也不算"点外面"。
       if (slashPopup && !slashPopup.hidden
           && event.target !== input
           && (!slashBtn || event.target !== slashBtn)
-          && !slashPopup.contains(event.target)) {
+          && !slashPopup.contains(event.target)
+          && !(NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [slashPopup, input, slashBtn]))) {
         hideSlash();
       }
     });
@@ -804,10 +806,10 @@ export const composerClient = `
     if (addMenuLevel === 0) {
       // [CUSTOM- 已有会话里 additionalDirectories 已锁死不可改 ⇒ 灰置该项；
       // Files or folders（文件引用）任何阶段都能用，照常。
-      var dirsItem = addMenuItem('directories', 'folder', 'Workspace directories');
+      var dirsItem = addMenuItem('directories', 'folder', 'Workspace directories\\u2026');
       if (state.addDirectoriesReadonly) { dirsItem.disabled = true; }
       addMenu.appendChild(dirsItem);
-      addMenu.appendChild(addMenuItem('files', 'document', 'Files or folders'));
+      addMenu.appendChild(addMenuItem('files', 'document', 'Attach files or folders\\u2026'));
       return;
     }
     if (addMenuLevel === 2) {
@@ -818,8 +820,8 @@ export const composerClient = `
       pickBack.setAttribute('data-add-dir', '__back__');
       pickBack.appendChild(NS.dom.el('span', 'add-menu-label', '← Back'));
       addMenu.appendChild(pickBack);
-      addMenu.appendChild(addMenuPick('files', 'document', 'Add files…'));
-      addMenu.appendChild(addMenuPick('folders', 'folder', 'Add folders…'));
+      addMenu.appendChild(addMenuPick('files', 'document', 'Attach files…'));
+      addMenu.appendChild(addMenuPick('folders', 'folder', 'Attach folders…'));
       return;
     }
     // 二级：返回 + 目录列表 + Browse。
@@ -1311,7 +1313,7 @@ export const composerClient = `
   }
 
   function subagentModelLabel(value, items) {
-    if (!value) { return 'Same as main'; }
+    if (!value) { return 'Same as main agent'; }
     for (var i = 0; i < items.length; i++) {
       if (items[i].value === String(value)) { return items[i].name; }
     }
@@ -1328,7 +1330,7 @@ export const composerClient = `
     var conn = subagentConnectionItems(subagentProviderId());
     // [CUSTOM- 默认态压缩成 Main（title 仍说明 Same as main agent），给底栏让出宽度。
     var label = state.subagentModel ? subagentModelLabel(state.subagentModel, conn.items) : 'Main';
-    btn.title = 'Sub Agent: ' + (state.subagentModel ? label : 'Same as main agent');
+    btn.title = 'Sub-agent: ' + (state.subagentModel ? label : 'Same as main agent');
     var glyph = NS.icons && NS.icons.icon ? NS.icons.icon('subagent', 'picker-icon') : null;
     if (glyph) { btn.appendChild(glyph); }
     btn.appendChild(NS.dom.el('span', 'picker-label', label));
@@ -1384,8 +1386,8 @@ export const composerClient = `
 
   function renderSubagentMenu(menu) {
     NS.dom.clear(menu);
-    menu.appendChild(NS.dom.el('div', 'picker-title', 'Sub Agent'));
-    menu.appendChild(markGroupItem(subagentChoiceItem(menu, '', 'Same as main',
+    menu.appendChild(NS.dom.el('div', 'picker-title', 'Sub-agent'));
+    menu.appendChild(markGroupItem(subagentChoiceItem(menu, '', 'Same as main agent',
       'Sub-agents use the main model', !state.subagentModel)));
     var conn = subagentConnectionItems(subagentProviderId());
     providerGroupHeader(menu, conn.providerName, conn.providerId ? null : 'agent');
@@ -1774,7 +1776,7 @@ export const composerClient = `
           title: 'Switch model provider',
           message: 'Switching to ' + switchLabel + ' starts a new session in this directory. '
             + 'The current session stays open. Continue?',
-          confirmLabel: 'New session',
+          confirmLabel: 'Start new session',
           cancelLabel: 'Cancel',
           // [CUSTOM- 2026-12-08 交接上下文是可选项：默认带上最近几条对话，
           // 取消勾选则只新建一个空会话（不替用户多花 token）。
@@ -2107,7 +2109,7 @@ export const composerClient = `
 
     var toggle = NS.dom.el('button', 'ref-toggle', '+');
     toggle.type = 'button';
-    toggle.title = 'Add this file to the message';
+    toggle.title = 'Attach this file to the message';
     toggle.setAttribute('aria-label', toggle.title);
     toggle.addEventListener('click', function (event) {
       event.preventDefault();

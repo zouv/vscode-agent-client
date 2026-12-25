@@ -11,6 +11,21 @@
 
 ---
 
+## [1.25.3] - 2026-12-25
+
+### 变更
+- **会话页签右键的 Duplicate 改名为 Fork this session**：该项实际通过 `session/fork` 在末尾分叉出一个保留上下文与消息记录的新会话，按实际效果命名，与消息右键的 Fork from here 保持一致；提示文案同步更新。
+- **界面命名与文案统一按实际效果优化**：页签菜单的 `New Session to the Right` / `New Session in This Folder` 改为 `New session to the right` / `New session in this directory`，`Open working directory` 改为 `Reveal working directory`，`Copy Session ID` 改为 `Copy session ID`，分组项统一句首大写（`New group…` / `Rename group…` / `Group color` / `Delete group` / `Remove from group`，当前分组置灰显示 `Move to <组名>`）；大纲行右键 `Copy` 明确为 `Copy message`，地址栏为 `Copy path`；`Rewind to here` 明确为 `Rewind conversation to here`；`Open in details` 改为 `Open in Details`；Side Chat 来源提示改为 `Forked from` / `Forked at:`；历史列表 `Archive` 改为 `Hide from history`，Folder 文案统一为 directory（`All directories` / `Unknown directory` / `Show all directories`）。文件树右键 `Add Reference` 改为 `Attach to message`、`Reveal in File Explorer` / `Open Containing Folder` 合并为 `Reveal in file manager`、`Copy Path` 改为 `Copy path`。输入卡 `+` 菜单改为 `Workspace directories…` / `Attach files or folders…` / `Attach files…` / `Attach folders…`，子代理统一为 `Sub-agent`，底栏徽标与面板改为 `Sub-agents` / `Sub-agent map`，表单标题统一为 `Needs input`。
+- **Details 面板体验优化**：移除面板内重复的标题栏（标题与当前类型徽标那行）；每张 Details 卡片支持点击卡头（或聚焦后 Enter / Space）展开 / 收起正文；卡片内部滚动改为与消息面板一致的焦点门控 —— 滚轮默认滚整个 Details 面板，点进某张卡片后才滚该卡片内部（`.scroll-active` 焦点环）。
+- **命令与设置文案同步**：命令标题改为 `VAC: Focus Chat Panel`（原 Send Prompt 实际只聚焦面板）、`VAC: Refresh Agents`、`VAC: New Session`、`VAC: Show ACP Traffic`、`VAC: Attach File to Message`；设置项 `Outline width (px)` 改为 `Sidebar width (px)`，`Expanded tool card height (px)` / `Expanded reasoning height (px)` 改为 `Auto-expanded … max height (px)`，`Session title max input chars` 改为 `Session title input limit (chars)`，`Open agent cache folder` 改为 `Open agent runtime folder`；移除快捷键行重复的说明文字，精简 Provider / 模型 / 会话恢复等长描述；提供商字段（ID / API / Base URL / API key / Key env var 等）补齐中文翻译；会话状态通知（等待权限 / 表单 / 轮次完成 / 后台任务超时）改为与默认英文界面一致。
+
+### 修复
+- **展开工具卡后点击 IN 区域导致面板灰屏**：`content-visibility: auto` 渲染窗口会让 VSCodium 的 webview 整页变成纯灰（JS 仍存活）：点击工具卡 IN 命令区域时 `scroll.ts` 给 `.tool-seg-out` 加 `.scroll-active` outline，正好命中该路径；气泡内的 `.mermaid-chart` 也走同一条 outline 路径。现移除全部 `content-visibility` 渲染窗口规则（折叠卡片正文仍按需懒构建），覆盖工具卡、推理块与消息气泡。
+- **重命名输入框在长文本或拖选复制时自动关闭**：在浮层输入框里输入超过宽度的长文本时，输入框自身的横向滚动会触发 document 的 scroll 监听而被当成锚点漂移把浮层关掉；在输入框内拖选文字、鼠标滑出浮层外松开时，click 落在公共祖先上被当成点外面关闭。现在浮层内部的滚动与“在浮层内按下、外面松手”都不再关闭浮层；同一套判定（`dom.clickStartedInside`）也统一应用到历史抽屉 / 目录抽屉 / 命令面板 / 设置面板遮罩 / 上下文用量 Tip / 子代理面板，并修复了右键菜单与子代理菜单自身滚动时被关闭的问题。
+- **`Log ACP traffic` 复选框默认显示与实际不符**：设置面板此前用 `!== false` 判定，未配置时显示为已勾选，而日志实际按默认关闭处理；现改为 `=== true`，描述同步为“脱敏后的 ACP JSON-RPC 流”。
+
+---
+
 ## [1.25.2] - 2026-12-24
 
 ### 修复

@@ -503,6 +503,7 @@ export const directoryMenuClient = `
     document.addEventListener('click', function (event) {
       if (!open) { return; }
       if (drawer.contains(event.target) || button.contains(event.target)) { return; }
+      if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [drawer, button])) { return; }
       close();
     });
     close();

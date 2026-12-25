@@ -207,12 +207,19 @@ export const popoverClient = `
     document.addEventListener('click', function (event) {
       if (!isOpen() || event === openedBy) { return; }
       if (root.contains && root.contains(event.target)) { return; }
+      // [CUSTOM- 2026-12-25] A press that began inside the popover and ended outside
+      // (e.g. drag-selecting the input text) fires click on the common ancestor, not
+      // on the popover — that is not an outside click.
+      if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [root])) { return; }
       close();
     });
     // 滚动/改尺寸后锚点已经不在原地：收起比留在错位的地方好。
     // [CUSTOM- 但记录区的自动追尾（流式输出每来一片就滚一次）不算：浮层是
     // position: fixed，不会跟着它漂移，而按它收起会让"边看输出边改名"根本无法完成。
+    // [CUSTOM- 2026-12-25] 浮层内部的滚动也不算：输入框里文字超出宽度时每次键入都会
+    // 产生一个 input 的 scroll 事件，长文本确认框自己也会滚，按原逻辑会把浮层当场关掉。
     document.addEventListener('scroll', function (event) {
+      if (event && event.target && root && root.contains && root.contains(event.target)) { return; }
       if (NS.dom.isTranscriptScroll && NS.dom.isTranscriptScroll(event)) { return; }
       close();
     }, true);

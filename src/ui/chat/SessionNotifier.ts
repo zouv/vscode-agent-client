@@ -48,7 +48,7 @@ export interface NoticeChannel {
 }
 
 /** The single button every notification carries. Clicking it jumps to that session. */
-const ACTION = '打开会话';
+const ACTION = 'Open Session';
 
 /** Notifications are a glance, not a report: the detail line is clipped to one line. */
 const DETAIL_MAX = 80;
@@ -103,17 +103,18 @@ export function composeNotice(notice: SessionNotice): string {
   const detail = notice.detail ? clip(oneLine(notice.detail)) : '';
   switch (notice.kind) {
     case 'waiting-permission':
-      return `${notice.label} 正在等待权限确认` + (detail ? `：${detail}` : '');
+      return `${notice.label} is waiting for permission` + (detail ? `: ${detail}` : '');
     case 'waiting-form':
-      return `${notice.label} 正在等待你的回答` + (detail ? `：${detail}` : '');
+      return `${notice.label} is waiting for your answer` + (detail ? `: ${detail}` : '');
     case 'turn-done':
       return notice.failed
-        ? `${notice.label} 的轮次已结束（${detail || '失败'}）`
-        : `${notice.label} 已完成这一轮`;
+        ? `${notice.label} finished with an error` + (detail ? `: ${detail}` : '')
+        : `${notice.label} finished this turn`;
     // [CUSTOM- 后台子任务长时间没有动静：等待到此为止（发送按钮已恢复），
     // 但**说出来**——静默地变回"可以发消息"正是用户报的那个 bug 的观感。
     case 'background-stalled':
-      return `${notice.label} 的后台任务${detail ? `（${detail}）` : ''}超时未汇报，已恢复为可发送`;
+      return `${notice.label}: background task` + (detail ? ` (${detail})` : '')
+        + ' timed out without reporting; sending is available again.';
   }
 }
 

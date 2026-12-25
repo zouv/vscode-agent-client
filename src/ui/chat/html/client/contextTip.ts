@@ -686,6 +686,7 @@ export const contextTipClient = `
       var target = event && event.target;
       if (panel && panel.contains(target)) { return; }
       if (meter && meter.contains(target)) { return; }
+      if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [panel, meter])) { return; }
       close();
     }, false);
     document.addEventListener('keydown', function (event) {

@@ -46,7 +46,7 @@
 | `session/close` | 关闭会话 | `session.close` | **✅** `SessionManager.closeSession` |
 | `session/delete` | 删除会话 | `session.delete` | **✅** `SessionManager.deleteSession`（2026-10-16 接入） |
 | `session/fork` | 分叉会话（**UNSTABLE**） | `session.fork` | **✅** `SessionManager.forkSession`（2026-10-16 接入；消息右键 "Fork from here"） |
-| `session/rewind` | 原地回退到会话光标（**UNSTABLE**） | 客户端声明 `session.cursors` + `session.rewind` | **✅** `SessionManager.rewindSession`（2026-12-23 接入；消息右键 "Rewind to here"，保留同一 sessionId） |
+| `session/rewind` | 原地回退到会话光标（**UNSTABLE**） | 客户端声明 `session.cursors` + `session.rewind` | **✅** `SessionManager.rewindSession`（2026-12-23 接入；消息右键 "Rewind conversation to here"，保留同一 sessionId） |
 | `_meta["vac/sessionTitle"]` | 会话标题生成覆盖（Codex fork 定制） | Codex fork | **✅** `session/new\|load\|resume` 携带 `{ model?, sourceMaxChars? }`，来自 Settings 的 `vac.sessionTitleModel` / `vac.sessionTitleSourceMaxChars` |
 | `session/prompt` | 发一轮提示词 | 必须 | **✅** `SessionManager.sendPrompt` |
 | `session/set_mode` | 切换模式（Plan/Code/…） | — | **✅** `SessionManager.setMode` |

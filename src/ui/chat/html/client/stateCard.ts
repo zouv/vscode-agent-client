@@ -99,7 +99,7 @@ export const stateCardClient = `
     // 一共只要 ~160ms）。它不可缩短（agent 内部），但**必须可见**：原本这段时间卡片还写着
     // "Claude Code is ready"、输入框里的字又故意留着（058 不清空，失败时要保命）⇒ placeholder
     // 被内容挡着 ⇒ 屏幕上没有任何一处能看出"已经在建了"。
-    creating: 'Starting the agent for this session \\u2014 the first message waits for it.'
+    creating: 'Starting the agent \\u2014 your first message will be sent when it\\u2019s ready.'
   };
 
   /** [CUSTOM- 该不该问"要不要恢复上次那几个会话"。 */

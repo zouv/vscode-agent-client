@@ -47,21 +47,21 @@ suite('session notifier: wording and levels ()', () => {
   test('a permission request says what is waiting and what for', () => {
     const text = composeNotice(notice({ detail: 'cd /repo && npm test' }));
     assert.ok(text.includes('Claude Code · 修复登录 bug'), `names the session, got: ${text}`);
-    assert.ok(text.includes('等待权限确认'), `says what it is waiting for, got: ${text}`);
+    assert.ok(text.includes('is waiting for permission'), `says what it is waiting for, got: ${text}`);
     assert.ok(text.includes('npm test'), `carries the command, got: ${text}`);
   });
 
   test('a form says the user is being asked something', () => {
     const text = composeNotice(notice({ kind: 'waiting-form', detail: 'Which database?' }));
-    assert.ok(text.includes('等待你的回答'), text);
+    assert.ok(text.includes('is waiting for your answer'), text);
     assert.ok(text.includes('Which database?'), text);
   });
 
   test('a finished turn and a failed turn say different things', () => {
     const done = composeNotice(notice({ kind: 'turn-done' }));
-    assert.ok(done.includes('已完成这一轮'), done);
+    assert.ok(done.includes('finished this turn'), done);
     const failed = composeNotice(notice({ kind: 'turn-done', failed: true, detail: 'The turn was cut short by the token limit.' }));
-    assert.ok(failed.includes('已结束'), failed);
+    assert.ok(failed.includes('finished with an error'), failed);
     assert.ok(failed.includes('token limit'), failed);
   });
 
@@ -82,10 +82,10 @@ suite('session notifier: wording and levels ()', () => {
   });
 
   test('a stalled background task says so, with the wait time ()', () => {
-    const text = composeNotice(notice({ kind: 'background-stalled', detail: '已 120 秒没有输出' }));
-    assert.ok(text.includes('后台任务'), text);
-    assert.ok(text.includes('120 秒'), 'the wait time is the part that makes it actionable');
-    assert.ok(text.includes('已恢复'), 'and it says the composer is usable again');
+    const text = composeNotice(notice({ kind: 'background-stalled', detail: '120s without output' }));
+    assert.ok(text.includes('background task'), text);
+    assert.ok(text.includes('120s'), 'the wait time is the part that makes it actionable');
+    assert.ok(text.includes('sending is available again'), 'and it says the composer is usable again');
 
     // It reports a state, it does not block anything: info, not a lingering warning.
     const channel = new RecordingChannel();

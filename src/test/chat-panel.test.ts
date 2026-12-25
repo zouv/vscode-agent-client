@@ -5044,7 +5044,7 @@ suite('chat panel: background prompts notify instead of interrupting ()', () => 
     assert.ok(permissionRecord(harness, 's-2'), 'the record is built now — jumping over finds the prompt waiting');
     assert.strictEqual(harness.notices.shown.length, 1, 'exactly one notification');
     assert.strictEqual(harness.notices.shown[0].level, 'warning', 'waiting is a warning: it stays on screen');
-    assert.ok(harness.notices.shown[0].message.includes('等待权限确认'), harness.notices.shown[0].message);
+    assert.ok(harness.notices.shown[0].message.includes('is waiting for permission'), harness.notices.shown[0].message);
     assert.ok(harness.notices.shown[0].message.includes('npm test'), 'and it says what is being asked for');
   });
 
@@ -5165,7 +5165,7 @@ suite('chat panel: background prompts notify instead of interrupting ()', () => 
     void elicitation.request(askRequest('s-2'), async () => { throw new Error('the dialog must not open'); });
 
     assert.strictEqual(harness.notices.shown.length, 1, 'waiting-form is part of the set');
-    assert.ok(harness.notices.shown[0].message.includes('等待你的回答'), harness.notices.shown[0].message);
+    assert.ok(harness.notices.shown[0].message.includes('is waiting for your answer'), harness.notices.shown[0].message);
     assert.ok(harness.notices.shown[0].message.includes('Which framework?'), 'the question itself rides along');
   });
 
@@ -5183,7 +5183,7 @@ suite('chat panel: background prompts notify instead of interrupting ()', () => 
     harness.host.onMessage({ type: 'sendPrompt', sessionId: 's-2', text: 'go' });
     await waitFor(() => harness.notices.shown.length === 1, 'the turn-done notification');
     assert.strictEqual(harness.notices.shown[0].level, 'info', 'a finished turn is information, not an alarm');
-    assert.ok(harness.notices.shown[0].message.includes('已完成这一轮'), harness.notices.shown[0].message);
+    assert.ok(harness.notices.shown[0].message.includes('finished this turn'), harness.notices.shown[0].message);
 
     // …and then a turn the user cancelled: they pressed Stop, they know.
     stopReason = 'cancelled';
@@ -5879,8 +5879,8 @@ suite('chat panel: background work keeps the session running ()', () => {
 
     await waitFor(() => runningOf(harness, 's-1') === false, 'the wait to time out');
     assert.strictEqual(harness.notices.shown.length, 1, 'exactly one notice');
-    assert.ok(harness.notices.shown[0].message.includes('后台任务'), harness.notices.shown[0].message);
-    assert.ok(harness.notices.shown[0].message.includes('超时'), harness.notices.shown[0].message);
+    assert.ok(harness.notices.shown[0].message.includes('background task'), harness.notices.shown[0].message);
+    assert.ok(harness.notices.shown[0].message.includes('timed out'), harness.notices.shown[0].message);
   });
 
   test('the task reporting back ends the wait without a notice', async () => {

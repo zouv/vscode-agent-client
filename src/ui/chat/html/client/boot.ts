@@ -256,9 +256,9 @@ export const bootClient = `
     var time = NS.dom.qs('sideOriginTime');
     var when = new Date(side.forkedAt);
     var inheritedAt = isNaN(when.getTime()) ? String(side.forkedAt || '') : when.toLocaleString();
-    if (source) { source.textContent = 'From ' + title; }
+    if (source) { source.textContent = 'Forked from ' + title; }
     if (time) { time.textContent = inheritedAt; }
-    banner.title = 'Context inherited from ' + title + ' at ' + inheritedAt;
+    banner.title = 'Context forked from ' + title + ' at ' + inheritedAt;
   }
 
   function noticeNode(level, text) {

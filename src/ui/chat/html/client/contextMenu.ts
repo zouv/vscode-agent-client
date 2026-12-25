@@ -84,7 +84,7 @@ export const contextMenuClient = `
       NS.popover.alert({
         title: 'Not supported by this agent',
         message: 'Forking or rewinding at a message needs an agent extension this agent '
-          + 'does not provide. Use the Duplicate session action on the session tab to copy '
+          + 'does not provide. Use Fork this session on the session tab to copy '
           + 'the whole conversation instead.',
         event: event
       });
@@ -105,11 +105,11 @@ export const contextMenuClient = `
     if (!sessionId || !NS.tabs || !NS.tabs.groupInfoForSession) { return []; }
     var info = NS.tabs.groupInfoForSession(sessionId);
     var children = [{
-      label: 'New Group\\u2026',
+      label: 'New group\\u2026',
       run: function (event) {
         if (!NS.popover || !NS.popover.prompt) { return; }
         NS.popover.prompt({
-          title: 'New Group',
+          title: 'New group',
           message: 'Name for this tab group (the badge shows its first two characters)',
           value: '',
           confirmLabel: 'Create',
@@ -127,7 +127,7 @@ export const contextMenuClient = `
       (function (group) {
         var current = info.groupId === group.id;
         children.push({
-          label: current ? 'In Group: ' + group.name : 'Move to ' + group.name,
+          label: 'Move to ' + group.name,
           disabled: current,
           disabledTitle: 'Already in this group',
           run: function () { NS.tabs.assignSessionToGroup(sessionId, group.id); }
@@ -137,7 +137,7 @@ export const contextMenuClient = `
     if (info.groupId) {
       children.push({ separator: true });
       children.push({
-        label: 'Remove from Group',
+        label: 'Remove from group',
         run: function () { NS.tabs.removeSessionFromGroup(sessionId); }
       });
     }
@@ -149,11 +149,11 @@ export const contextMenuClient = `
     var details = NS.tabs && NS.tabs.groupDetails ? NS.tabs.groupDetails(groupId) : null;
     if (!details) { return []; }
     var items = [{
-      label: 'Rename Group\\u2026',
+      label: 'Rename group\\u2026',
       run: function (event) {
         if (!NS.popover || !NS.popover.prompt) { return; }
         NS.popover.prompt({
-          title: 'Rename Group',
+          title: 'Rename group',
           message: 'Group name (the badge shows its first two characters)',
           value: details.name,
           confirmLabel: 'Rename',
@@ -180,15 +180,15 @@ export const contextMenuClient = `
       })(colors[i]);
     }
     if (colorChildren.length > 0) {
-      items.push({ label: 'Color', children: colorChildren });
+      items.push({ label: 'Group color', children: colorChildren });
     }
     items.push({ separator: true });
     items.push({
-      label: 'Delete Group',
+      label: 'Delete group',
       run: function (event) {
         var remove = function (closeSessions) { NS.tabs.deleteGroup(groupId, closeSessions === true); };
         if (NS.popover && NS.popover.confirm && NS.popover.confirm({
-          title: 'Delete Group',
+          title: 'Delete group',
           message: 'Delete group "' + details.name + '"? Its sessions move back to ungrouped.',
           confirmLabel: 'Delete',
           cancelLabel: 'Cancel',
@@ -256,7 +256,7 @@ export const contextMenuClient = `
         });
       }
       treeItems.push({
-        label: 'Add Reference',
+        label: 'Attach to message',
         icon: 'document',
         run: function () {
           if (NS.composer && NS.composer.addReference) {
@@ -265,12 +265,12 @@ export const contextMenuClient = `
         }
       });
       treeItems.push({
-        label: treeKind === 'directory' ? 'Reveal in File Explorer' : 'Open Containing Folder',
+        label: 'Reveal in file manager',
         icon: 'folder',
         run: function () { NS.bridge.post({ type: 'openDirectory', path: treePath }); }
       });
       treeItems.push({
-        label: 'Copy Path',
+        label: 'Copy path',
         icon: 'file',
         run: function () { copy(treePath); }
       });
@@ -294,7 +294,7 @@ export const contextMenuClient = `
         var labelEl = outlineRow.querySelector ? outlineRow.querySelector('.outline-text') : null;
         text = labelEl ? String(labelEl.textContent || '') : '';
       }
-      return [{ label: 'Copy', run: function () { copy(text); } }];
+      return [{ label: 'Copy message', run: function () { copy(text); } }];
     }
     var addr = target && target.closest ? target.closest('.session-title') : null;
     if (addr) {
@@ -305,7 +305,7 @@ export const contextMenuClient = `
       // 与菜单项的语义一致。
       var path = NS.tabs && NS.tabs.currentCwd ? NS.tabs.currentCwd() : '';
       if (!path) { path = String(addr.textContent || ''); }
-      return [{ label: 'Copy', run: function () { copy(path); } }];
+      return [{ label: 'Copy path', run: function () { copy(path); } }];
     }
     // [CUSTOM- 2026-12-03] 分组图标（群组模式）：改名 / 颜色 / 删除。
     var groupPill = target && target.closest ? target.closest('[data-group-pill]') : null;
@@ -352,7 +352,7 @@ export const contextMenuClient = `
           // 使用默认目录。草稿是客户端本地的页签，不经过宿主建会话。
           // [CUSTOM- 2026-12-22] 源 tab 在分组里时，新草稿也并入同一分组。
           tabItems.push({
-            label: 'New Session to the Right',
+            label: 'New session to the right',
             run: function () {
               if (!NS.draft || !NS.draft.start) { return; }
               var draft = NS.draft.start();
@@ -370,7 +370,7 @@ export const contextMenuClient = `
           // 初始状态），用户发出首条消息时才真正创建 —— 与 "+" 创建的路径完全一致。
           // [CUSTOM- 2026-12-02] 同时继承源会话的 agent 类型（草稿页地址栏仍可再改）。
           tabItems.push({
-            label: 'New Session in This Folder',
+            label: 'New session in this directory',
             run: function () {
               if (!NS.draft || !NS.draft.start) { return; }
               var cwd = tab.getAttribute('data-cwd') || undefined;
@@ -388,7 +388,7 @@ export const contextMenuClient = `
           // [CUSTOM- 复制会话 = 在末尾 fork（不带 messageId），新会话继承源会话的上下文与消息记录。
           tabItems.push({ separator: true });
           tabItems.push({
-            label: 'Duplicate',
+            label: 'Fork this session',
             run: function () {
               var sourceId = tab.getAttribute('data-session-id');
               var groupInfo = NS.tabs && NS.tabs.groupInfoForSession
@@ -410,7 +410,7 @@ export const contextMenuClient = `
         // [CUSTOM- 2026-11-16] Open working directory：交给宿主的 revealFileInOS，
         // 在系统文件管理器里打开这个会话的目录。与 Copy working directory 同一份 cwd。
         tabItems.push({
-          label: 'Open working directory',
+          label: 'Reveal working directory',
           disabled: !tabCwd,
           disabledTitle: 'This session has no working directory',
           run: function () { NS.bridge.post({ type: 'openDirectory', path: tabCwd }); }
@@ -423,7 +423,7 @@ export const contextMenuClient = `
         });
         // [CUSTOM- 会话 tab 上的 id 只在这里露出：草稿/待恢复的没有会话 id，自然不出现。
         tabItems.push({
-          label: 'Copy Session ID',
+          label: 'Copy session ID',
           run: function () { copy(tab.getAttribute('data-session-id')); }
         });
       } else if (tab.getAttribute('data-restore-id') && !sideSurface) {
@@ -449,7 +449,7 @@ export const contextMenuClient = `
       var historyId = historyRow.getAttribute('data-open-session');
       var historyTitle = historyRow.getAttribute('data-open-title') || '';
       return [
-        { label: 'Archive', run: function () { NS.bridge.post({ type: 'archiveSession', sessionId: historyId }); } },
+        { label: 'Hide from history', run: function () { NS.bridge.post({ type: 'archiveSession', sessionId: historyId }); } },
         {
           label: 'Delete',
           // 与行上那颗悬停按钮同一个出口（真删除；确认在面板内，见 client/popover.ts）。
@@ -526,7 +526,7 @@ export const contextMenuClient = `
     });
     if (!sideSurface && inMessages && selected.trim() && sourceSessionId) {
       items.push({
-        label: 'Side Chat with Selection',
+        label: 'Open Side Chat with selection',
         run: function () {
           NS.bridge.post({ type: 'openSide', sessionId: sourceSessionId, selectedText: selected });
         }
@@ -548,7 +548,7 @@ export const contextMenuClient = `
     // [CUSTOM- 详情栏（右栏 Details）：所有记录类型都可打开；入口与工具卡头上的 ⤢ 是同一个控制器。
     if (forkEntry && NS.detailPane) {
       items.push({
-        label: 'Open in details',
+        label: 'Open in Details',
         run: function () { NS.detailPane.open(forkId); }
       });
     }
@@ -570,14 +570,14 @@ export const contextMenuClient = `
     // 文件改动不会回退 —— 适配器没有通过 ACP 暴露 rewindFiles，确认框里如实说明。
     if (!sideSurface && forkEntry && forkEntry.kind === 'user') {
       items.push({
-        label: 'Rewind to here',
+        label: 'Rewind conversation to here',
         run: function (event) {
           if (!messageForkAvailable()) { explainNoMessageFork(event); return; }
           var rewind = function () {
             NS.bridge.postForSession({ type: 'rewindTo', entryId: forkId });
           };
           if (NS.popover && NS.popover.confirm && NS.popover.confirm({
-            title: 'Rewind to here',
+            title: 'Rewind conversation to here',
             message: 'This removes this message and everything after it from the conversation, '
               + 'and puts the message back in the input box. File changes are not reverted.',
             confirmLabel: 'Rewind',
@@ -775,6 +775,8 @@ export const contextMenuClient = `
     document.addEventListener('click', close);
     document.addEventListener('scroll', function (event) {
       if (NS.dom.isTranscriptScroll && NS.dom.isTranscriptScroll(event)) { return; }
+      // [CUSTOM- 2026-12-25] 菜单自己（长菜单 / 二级菜单）的滚动不算锚点漂移。
+      if (menu && event && event.target && menu.contains && menu.contains(event.target)) { return; }
       close();
     }, true);
     window.addEventListener('resize', close);

@@ -100,6 +100,37 @@ export const domClient = `
     return target === messages || !!(messages.contains && messages.contains(target));
   }
 
+  // [CUSTOM- 2026-12-25] Where the press behind the current click began. A click's
+  // target is the common ancestor of mousedown and mouseup, so dragging a text
+  // selection out of a floating layer and releasing outside puts the click on
+  // <body> — indistinguishable from a real outside click by target alone.
+  var lastPressTarget = null;
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('mousedown', function (event) {
+      lastPressTarget = event && event.target ? event.target : null;
+    }, true);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    // Bubble on window: runs after every document-level "click outside" listener.
+    window.addEventListener('click', function () { lastPressTarget = null; }, false);
+  }
+
+  /**
+   * True when the click in "event" was the tail of a press that began inside one of
+   * "nodes". Read-only, so several layers may ask about the same click. Keyboard
+   * clicks (detail 0) and synthetic clicks with no press answer false.
+   */
+  function clickStartedInside(event, nodes) {
+    if (event && event.detail === 0) { return false; }
+    if (!lastPressTarget || !nodes) { return false; }
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!node) { continue; }
+      if (lastPressTarget === node || (node.contains && node.contains(lastPressTarget))) { return true; }
+    }
+    return false;
+  }
+
   // 一帧一次的回调队列。
   // 存在的理由是**读写分离**：DOM 写入在消息任务里同步做完，所有布局读取
   // （scrollHeight / clientHeight / offsetTop）集中在下一帧的回调里，避免
@@ -221,6 +252,7 @@ export const domClient = `
     setSanitizedHtml: setSanitizedHtml,
     qs: qs,
     isTranscriptScroll: isTranscriptScroll,
+    clickStartedInside: clickStartedInside,
     schedule: schedule,
     textMatches: textMatches,
     fitDrawer: fitDrawer

@@ -16,7 +16,7 @@ Tab 栏：`.tab-actions`（`margin-left: auto`）是右侧固定动作区，包�
 拖动（全部使用整条栏共用的浮动插入线 `.tab-insert`，按指针真实落点定位）：
 - 页签拖到分组段内 → 加入该组（`dropTabIntoGroupAt`，归属 + 组内位置一次提交）；拖到分组图标上（pill 区域）→ 视作"落到该分组段之前"，线画在图标左边；拖到组间空隙/分组外 → 按 `layout` 槽位插入为未分组（`dropTabToLayout`）。
 - 组图标拖动 → 在 `layout` 中移动 `group:` token，可以落在两个未分组页签之间（`dropGroupOn`）。
-- **草稿（New Session）也能拖入分组（2026-12-22）**：草稿没有稳定 sessionId，用客户端内存 `draftGroup[draftId] = groupId` 记录归属，渲染在组段内；拖出分组清掉映射。首条消息建出真会话时 `adoptDraftPosition` 把归属写进 `tabGroups.assignments[sessionId]` 并保持组 token（不写独立 `tab:fresh`），随后随 tabGroups 持久化。组内右键 **New Session to the Right / New Session in This Folder** 通过 `placeDraftAfter(draftId, anchorId, groupId)` 让草稿直接进同组；**Duplicate** 带 `groupId` 发给宿主，由 `ChatPanelHost.assignSessionToGroupPrefs` 把 forked 会话并入同组并展开该组。
+- **草稿（New Session）也能拖入分组（2026-12-22）**：草稿没有稳定 sessionId，用客户端内存 `draftGroup[draftId] = groupId` 记录归属，渲染在组段内；拖出分组清掉映射。首条消息建出真会话时 `adoptDraftPosition` 把归属写进 `tabGroups.assignments[sessionId]` 并保持组 token（不写独立 `tab:fresh`），随后随 tabGroups 持久化。组内右键 **New session to the right / New session in this directory** 通过 `placeDraftAfter(draftId, anchorId, groupId)` 让草稿直接进同组；**Fork this session** 带 `groupId` 发给宿主，由 `ChatPanelHost.assignSessionToGroupPrefs` 把 forked 会话并入同组并展开该组。
 - 拖动时无原生拖影（`suppressDragImage`），源页签/组图标淡化；跨组额外给目标段整段高亮。
 
 恢复提问期间 `setGroupsSuspended(true)` 只渲染未分组页签（不显示分组图标）；选 Restore 时解除、选 New session 时 `discardGroups` 清空并持久化。右键菜单见 `contextMenu.ts` 的 `groupItemsFor`（Group 一级菜单）/ `groupPillItems`（Color 二级菜单、删除时可勾选关闭会话）。

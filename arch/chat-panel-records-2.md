@@ -260,19 +260,19 @@ hide 与恢复都不报。"变量=0 而卡片可见"于是可达。
 
 **右键菜单**（`contextMenu.ts` 的 `itemsFor`，四个专属分支**排在通用清单之前** —— 通用那条
 `Copy selection` 复制的是**选区**、无选区时禁用，而用户报的"有个 Copy 但点不动"正是这几处）：
-- **大纲行**（`.outline-item[data-jump-id]`）：`Copy` = 这一条的**正文**（`transcriptView.entry(id).text`，
+- **大纲行**（`.outline-item[data-jump-id]`）：`Copy message` = 这一条的**正文**（`transcriptView.entry(id).text`，
   取不到时退回行上可见文本）——不是选区，也不需要选区；
 - **地址栏**（`.session-title`，即 body.ts 的 `#cwdBtn`；用类选择器是为了桩 DOM 也认）：
-  `Copy` = `NS.tabs.currentCwd()`（拿不到退回按钮文本 —— 草稿页它可能是 "Default directory"）；
-- **会话 tab**（`.tab`）：`Rename` / `Mark as unread` / `New Session in This Folder` /
-  `Duplicate` / `Copy working directory` / `Copy Session ID`（仅真会话 tab，见下）＋ `Close`
+  `Copy path` = `NS.tabs.currentCwd()`（拿不到退回按钮文本 —— 草稿页它可能是 "Default directory"）；
+- **会话 tab**（`.tab`）：`Rename` / `Mark as unread` / `New session in this directory` /
+  `Fork this session` / `Copy working directory` / `Copy session ID`（仅真会话 tab，见下）＋ `Close`
   （永远最后；草稿/待恢复只有它。= tab 上的 × 同一条路，`NS.tabs.closeTabNode` 按 kind 分派
   草稿=丢弃 / 待恢复=本地忘掉 / 真会话=closeSession）；
-- **历史列表行**（`.outline-item[data-open-session]`）：`Archive` / `Rename` —— 悬停图标够不着的
+- **历史列表行**（`.outline-item[data-open-session]`）：`Hide from history` / `Delete` / `Rename` —— 悬停图标够不着的
   键盘用户（Shift+F10）走这里同一对动作、同一个出口。
 
 **会话 tab 的菜单项（211，2026-10-29 重排）**：顺序固定为 `Rename` → `Mark as unread` →
-`New Session in This Folder` → `Duplicate` → 分组项 → `Copy working directory` → `Copy Session ID` →
+`New session in this directory` → `Fork this session` → 分组项 → `Copy working directory` → `Copy session ID` →
 `Close`。`Close` = `NS.tabs.closeTabNode`（按 kind 分派：草稿=丢弃 / 待恢复=本地忘掉 /
 真会话=closeSession，与 tab 上的 × 同一条路）；`Rename` = 发 212 的
 `renameSession {sessionId, currentTitle}`（初值取 `.tab-label` 上**看得见**的标题，同源原则），
@@ -281,10 +281,10 @@ hide 与恢复都不报。"变量=0 而卡片可见"于是可达。
 浅绿 attention 点），聚焦到该会话时由 `active-session-changed` 清掉；已经是未读时置灰。
 **`Copy working directory`** 读 tab 上的 `data-cwd`（`tabs.ts` 渲染时写入），没有 cwd 时置灰。
 **分组项（2026-12-03）**：页签菜单里只有一个 **Group** 一级菜单（`contextMenu.ts` 的 `openSub` 二级菜单），
-其下是 `New Group…`（面板内输入名称后新建并加入，提示徽标只显示前两个字）、
-每个已有分组的 `Move to <组名>`（当前组显示为禁用的 `In Group: <组名>`）与 `Remove from Group`；
+其下是 `New group…`（面板内输入名称后新建并加入，提示徽标只显示前两个字）、
+每个已有分组的 `Move to <组名>`（当前组置灰）与 `Remove from group`；
 待恢复 tab（`data-restore-id`）也有这一组，草稿没有。右键组图标走 `groupPillItems`：
-`Rename Group…`、**Color** 二级菜单（每项带颜色块，当前色禁用）、`Delete Group`
+`Rename group…`、**Group color** 二级菜单（每项带颜色块，当前色禁用）、`Delete group`
 （面板内确认，成员回到未分组；确认框有「Also close the sessions in this group」勾选项，
 默认不勾）。归属与组配置由 `tabs.ts` 持有，菜单只收集意图。页签菜单在语义分组之间插入
 `.ctx-sep` 分隔线；记录区里的 Markdown 链接（`[data-href]`）右键新增 **Copy link address**。
@@ -292,21 +292,21 @@ hide 与恢复都不报。"变量=0 而卡片可见"于是可达。
 "要的是 Rename 不是 Remove"，已整条删除**（包含 `removeSession` 消息）。
 
 **会话 tab 的新建 / 复制（2026-10-27）**：两个都只在**真会话 tab** 上出现（草稿/待恢复没有
-`data-session-id`，维持只有 Close）。`New Session in This Folder` 发 `newSessionInDirectory`
+`data-session-id`，维持只有 Close）。`New session in this directory` 发 `newSessionInDirectory`
 （会话作用域）→ 宿主按源会话的 `cwd` + `additionalDirectories` 调 `createSession`；新会话照常
 套用记住的模式/默认模型/默认强度。**新 tab 落在被右键的 tab 右侧**：宿主拿到新 `sessionId` 后，
 先把「现有 tabOrder + 不在表里的 live 会话」展开成完整顺序，再把新 id 插到源 id 之后写回
 `uiPrefs.tabOrder`（`ChatPanelHost.insertSessionAfter` / `placeSessionAfterInTabOrder`）。
-`Duplicate` 发 `duplicateSession` → 宿主走
+`Fork this session` 发 `duplicateSession` → 宿主走
 `session/fork` **不带 messageId**（在末尾分叉），新会话继承源会话的上下文与消息记录，再由
 `openExistingSession` 重放并聚焦。agent 不支持 fork 时由 `reportError` 在记录区给出提示。
 tab 的悬停提示改为自绘浮层：标题正常色、**SessionId 灰色**（`tabs.ts` 的 `showTip`）；
 **2026-11-22** 起 sessionId 前再带该会话 agent 的品牌图标（`icon: agentKind`，草稿/待恢复同样带），
 页签本身仍不加图标（避免每个 tab 变长）。
-**2026-12-02**：`New Session in This Folder` 不再只继承目录 —— 真会话 tab 渲染时写入
+**2026-12-02**：`New session in this directory` 不再只继承目录 —— 真会话 tab 渲染时写入
 `data-agent`，右键时把该 agent 名作为 `NS.draft.start(cwd, agent)` 的第二参传入；
 草稿因此被 `agentPinned` 钉住（后续 `applyAgentChoices` 不会把它改回默认），地址栏的
-Agent 图标仍可改。`New Session to the Right` 没有源目录，维持默认 agent。
+Agent 图标仍可改。`New session to the right` 没有源目录，维持默认 agent。
 
 **历史行的悬停动作（212，仅悬停显示）**：`sessionMenu.renderList` 把每行包进
 `.session-row`（`position: relative`），动作层 `.row-actions` 是**行的兄弟**（button 不能嵌
@@ -333,7 +333,7 @@ CSS 上 `.session-row .outline-text { flex: 0 1 auto }`（标题按内容占位�
 留给 `.row-actions`）；**只限历史行**——大纲行的 `.outline-text` 仍是 `flex: 1`（时刻贴右缘）。
 
 **验收**：客户端桩 —— contextMenu 4 条（大纲行 / 地址栏 / tab（草稿只给 Close）/ 历史行）＋
-history picker 4 条（每行一对动作且不嵌套 / 点 Archive 只发消息 / 点 Rename 带 currentTitle /
+history picker 4 条（每行三个动作且不嵌套 / 点 Hide from history 只发消息 / 点 Rename 带 currentTitle /
 applyAction 摘行换标签且不重置过滤）；真 Chromium 的 `#historyrowprobe`（默认 opacity=0、
 动作落在行内且纵向居中、图标画出来、点击发出 `archiveSession`、回执后行数 -1；
 截图档 `history-row-actions.png` 第一行是"悬停后"的摆法 —— 无头里触发不了真 :hover）。

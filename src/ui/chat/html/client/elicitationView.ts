@@ -187,7 +187,7 @@ export const elicitationViewClient = `
   /** A one-line gist of the form, for the inline record row and the collapsed drawer. */
   function gistOf(state) {
     var text = String(state.message || '').replace(/\\s+/g, ' ').trim();
-    if (text === '') { text = 'Input needed'; }
+    if (text === '') { text = 'Needs input'; }
     return text;
   }
 
@@ -973,7 +973,7 @@ export const elicitationViewClient = `
     var fold = el('details', 'elic-fold');
     fold.open = true;
     var head = el('summary', 'elic-summary');
-    head.appendChild(el('span', 'elic-title', state.message || 'Input needed'));
+    head.appendChild(el('span', 'elic-title', state.message || 'Needs input'));
     var groups = groupsOf(state);
     if (status === 'accepted') {
       head.appendChild(el('span', 'elic-count', 'Answered \\u00b7 ' + groups.length

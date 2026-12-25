@@ -1791,7 +1791,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         if (!agentName || !entry) { return; }
         const messageId = entry.kind === 'assistant' ? entry.messageId : undefined;
         if (!profileFor(getAgentKind(agentName)).messageFork) {
-          this.reportError(sessionId, new Error(`${agentName} cannot fork at a message; copy the whole session instead.`));
+          this.reportError(sessionId, new Error(`${agentName} cannot fork at a message; use Fork this session on the session tab to fork the whole conversation instead.`));
           return;
         }
         log(`${LOG_PREFIX}: fork session ${sessionId} at entry ${entryId} (messageId=${messageId ?? 'end'})`);
@@ -3649,7 +3649,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         kind: 'background-stalled',
         sessionId,
         token: String(Date.now()),
-        detail: `已 ${Math.round(this.backgroundQuietMs / 1000)} 秒没有输出`,
+        detail: `${Math.round(this.backgroundQuietMs / 1000)}s without output`,
       });
     }
   }
@@ -5584,7 +5584,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     this.commitUiPrefs('main', next);
   }
 
-  /** [CUSTOM- 2026-12-22] Duplicate 的新会话自动并入源会话所在分组。 */
+  /** [CUSTOM- 2026-12-22] Fork this session 的新会话自动并入源会话所在分组。 */
   private assignSessionToGroupPrefs(sessionId: string, groupId: string): void {
     const previous = this.projectUiPrefs('main');
     const groups = previous.tabGroups;
@@ -5701,7 +5701,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'vac.defaultAgent', group: 'general', type: 'select',
         label: 'Default agent',
-        description: 'Agent a sessionless panel connects to. “First agent” uses the first entry in vac.agents.',
+        description: 'Agent a panel without a session connects to. “First agent” uses the first agent in Agent configuration.',
         value: defaultAgent,
         options: [
           { value: '', label: 'First agent' },
@@ -5712,7 +5712,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'vac.restoreSessionsOnOpen', group: 'general', type: 'select',
         label: 'Restore sessions on open',
-        description: 'What to do with the sessions that were open when the window closed.',
+        description: 'What to do with the sessions that were open when the window last closed.',
         value: this.prefs.getRestore(),
         options: [
           { value: 'ask', label: 'Ask me' },
@@ -5731,7 +5731,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'vac.autoAddWorkspaceFolders', group: 'general', type: 'boolean',
         label: 'Add other workspace folders',
-        description: 'For new sessions, add the other workspace folders as additional working directories (removable on the draft page).',
+        description: 'Add other workspace folders as additional working directories for new sessions. Off by default.',
         value: config.get<boolean>('autoAddWorkspaceFolders', false),
         ...this.configScope('vac.autoAddWorkspaceFolders', 'ide'),
       },
@@ -5775,7 +5775,6 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
         type: 'shortcut',
         scope: 'panel',
         label: SHORTCUT_ACTION_LABELS[action],
-        description: 'Use Disable to remove the binding.',
         value: shortcuts[action],
         ...(this.shortcutWarnings.has(action)
           ? { warning: this.shortcutWarnings.get(action) }
@@ -5797,7 +5796,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'panel.timesDefault', group: 'appearance', type: 'boolean', scope: 'panel',
         label: 'Show record times',
-        description: 'Default for sessions that have no per-session value.',
+        description: 'Default for sessions without their own setting.',
         value: prefs.timesDefault === true,
       },
       {
@@ -5817,8 +5816,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       },
       {
         key: 'panel.outlineWidth', group: 'appearance', type: 'number', scope: 'panel',
-        label: 'Outline width (px)',
-        description: 'Pinned sidebar width, between 160 and 480.',
+        label: 'Sidebar width (px)',
+        description: 'Width of the pinned sidebar, between 160 and 480.',
         value: prefs.outlineWidth,
       },
       {
@@ -5836,7 +5835,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'panel.userMessageMaxHeight', group: 'appearance', type: 'number', scope: 'panel',
         label: 'User message max height (px)',
-        description: 'Long user messages scroll inside the card; 0 = no limit. Also capped at 50% of the panel height.',
+        description: 'Long user messages scroll inside the card; 0 = no limit. Non-zero values are also capped at 50% of the panel height.',
         value: prefs.userMessageMaxHeight ?? 360,
         min: 0,
         max: 1200,
@@ -5853,13 +5852,13 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       },
       {
         key: 'panel.autoExpand.toolHeight', group: 'appearance', type: 'number', scope: 'panel',
-        label: 'Expanded tool card height (px)',
+        label: 'Auto-expanded tool card max height (px)',
         description: 'For auto-expanded cards; 0 = no limit, taller output scrolls inside the card.',
         value: prefs.autoExpandToolHeight ?? 360,
       },
       {
         key: 'panel.autoExpand.thoughtHeight', group: 'appearance', type: 'number', scope: 'panel',
-        label: 'Expanded reasoning height (px)',
+        label: 'Auto-expanded reasoning max height (px)',
         description: 'For auto-expanded cards; 0 = no limit, taller reasoning scrolls inside the block.',
         value: prefs.autoExpandThoughtHeight ?? 240,
       },
@@ -5898,14 +5897,14 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'vac.logTraffic', group: 'advanced', type: 'boolean',
         label: 'Log ACP traffic',
-        description: 'Write the JSON-RPC stream to the VAC Traffic channel and the log file.',
-        value: config.get<boolean>('logTraffic') !== false,
+        description: 'Write the redacted ACP JSON-RPC stream to the VAC Traffic channel and the log file.',
+        value: config.get<boolean>('logTraffic') === true,
         ...this.configScope('vac.logTraffic', 'ide'),
       },
       {
         key: 'vac.customModels', group: 'agents', subtab: 'common', type: 'models',
         label: 'Agent default models',
-        description: "Extra models for the agent's own routing (\"Agent default\"), injected as extra model choices (per agent support). Requests use the agent tool's own configured base URL (not Model providers). Stored in the cross-IDE global config unless overridden here.",
+        description: "Extra models injected into the agent's own model list (per agent support). Requests use the agent's own base URL (not Model providers). Stored in ~/.vac/config.json unless overridden here.",
         value: customModels,
         modelBaseline: modelListBaseline(customSource.effective, customSource.writeTarget, customValue),
         ...(this.modelListSync ? { modelSync: this.modelListSync } : {}),
@@ -5914,7 +5913,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'vac.modelProviders', group: 'agents', subtab: 'common', type: 'providers',
         label: 'Model providers',
-        description: 'Providers grouped by API key and base URL; each carries its own models. Stored in the cross-IDE global config (~/.vac/config.json) — keys are never written to settings.json. A session picks its provider when it is created: Claude takes "anthropic" providers, Codex takes "openai" (Responses API) ones.',
+        description: 'Providers grouped by API key and base URL, each with its own models. Stored in ~/.vac/config.json (keys are never written to settings.json). A session picks its provider when created: Claude uses "anthropic" providers, Codex uses "openai" (Responses API).',
         value: providers,
         providerBaseline: providerListBaseline(providerSource.effective, providerSource.writeTarget, providerValue),
         ...(this.providerSync ? { providerSync: this.providerSync } : {}),
@@ -5930,8 +5929,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       },
       {
         key: 'action.openAgentCache', group: 'agents', subtab: 'common', type: 'action', actionLabel: 'Open',
-        label: 'Open agent cache folder',
-        description: this.agentCacheDir() ?? 'No cached runtime yet.',
+        label: 'Open agent runtime folder',
+        description: this.agentCacheDir() ?? 'No agent runtime cache yet.',
       },
       {
         key: 'action.clearAgentCache', group: 'agents', subtab: 'common', type: 'action', actionLabel: 'Clear',
@@ -5942,7 +5941,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       {
         key: 'action.resetPanelPrefs', group: 'advanced', type: 'action', actionLabel: 'Reset',
         label: 'Reset panel preferences',
-        description: 'Restore the panel UI defaults (outline, Times, auto-expand, composer size).',
+        description: 'Restore default panel preferences (layout, appearance, auto-expand, shortcuts).',
         confirm: 'Reset the panel UI preferences to their defaults?',
       },
       {
@@ -6248,8 +6247,8 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           type: 'select',
           label: this.uiText('Session title model', '会话标题模型'),
           description: this.uiText(
-            'Model used by the Codex adapter to auto-generate session titles from the first message. Options come from Agent → Agent default models; leave empty to use the adapter default (gpt-5.6-luna).',
-            'Codex 适配器根据首条消息自动生成会话标题所用的模型；选项来自 Agent → Agent 默认模型；留空使用适配器默认值（gpt-5.6-luna）。',
+            'Model used by the Codex adapter to auto-generate session titles from the first message. Options come from Settings → Agents → Common → Agent default models; leave empty to use the adapter default (gpt-5.6-luna).',
+            'Codex 适配器根据首条消息自动生成会话标题所用的模型；选项来自 Settings → Agents → Common → Agent default models；留空使用适配器默认值（gpt-5.6-luna）。',
           ),
           value: titleValue,
           options: this.sessionTitleModelOptions(customModels, titleValue),
@@ -6260,7 +6259,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           group,
           subtab,
           type: 'number',
-          label: this.uiText('Session title max input chars', '会话标题输入最大字符数'),
+          label: this.uiText('Session title input limit (chars)', '会话标题输入上限（字符数）'),
           description: this.uiText(
             'Maximum characters of the first user message sent to the Codex title model.',
             '发送给 Codex 标题模型的用户首条消息最大字符数。',
@@ -6783,7 +6782,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     if (action === 'openAgentCache') {
       const dir = this.agentCacheDir();
       if (!dir || !existsSync(dir)) {
-        void vscode.window.showInformationMessage('No cached agent runtime yet.');
+        void vscode.window.showInformationMessage('No agent runtime cache yet.');
         return;
       }
       mkdirSync(dir, { recursive: true });

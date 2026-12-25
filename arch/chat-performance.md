@@ -94,8 +94,7 @@ CRLF 规范化只用于解析，回复 source 仍为原文本。正文超过 262
 
 `transcriptView.syncNodeMetadata` 统一首次放置与 plan/content/tool 重建的记录 id、类型、流式状态与图标；
 为 assistant/thought/tool 标记 `data-render-window`。`patch` 对当前节点更新流式状态。
-`styles.ts` 的 `@supports(content-visibility:auto)` 只对非流式的 `.bubble-body/.thought-body/.tool-body`
-启用 `content-visibility:auto` 与 `contain-intrinsic-size:auto 80px`，`:focus-within` 强制正文可见。
+**2026-12-25**：**整条 `content-visibility: auto` 渲染窗口规则已移除**（无 `.bubble-body/.thought-body/.tool-body` 例外）—— 展开后点工具卡内 IN 区域（`scroll.ts` 给 `.tool-seg-out` 加 `.scroll-active` outline）会让 VSCodium webview 整页变灰，JS 仍存活；气泡内的 `.mermaid-chart` 也在同一 `scroll-active` 路径上，故不再保留任何 content-visibility 跳过绘制。折叠卡片正文仍按需懒构建，长会话滚动/回填性能由分帧与 DOM 缓存等其它路径承担。`data-render-window` 属性保留为元数据，CSS 已不消费。
 用户记录、权限表单、subagent 以及流式正文不进入窗口。不支持该 CSS 的宿主自然回退常规渲染。
 
 **不是 DOM 卸载式虚拟列表**：节点、折叠状态、大纲锚点、选区和双 surface 状态仍保留，

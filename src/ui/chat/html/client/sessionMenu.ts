@@ -56,7 +56,7 @@ export const sessionMenuClient = `
   // The on/off PREFERENCE, persisted (vscode.setState, same as Times/Sub-agents).
   // Only the toggle survives; the directory is re-derived on each open — a remembered
   // directory would filter by a folder that has nothing to do with where the user is.
-  // [CUSTOM- Defaults to ON: unless the user explicitly chose 'All folders',
+  // [CUSTOM- Defaults to ON: unless the user explicitly chose 'All directories',
   // opening the list means "the sessions here" (see setHistory).
   var filterOn = true;
   // [CUSTOM- The directory the ADDRESS BAR showed when this open asked for
@@ -119,7 +119,7 @@ export const sessionMenuClient = `
     var all = (lastMessage && lastMessage.sessions) || [];
     var n = unknownRows(all).length;
     if (n > 0) {
-      out.push({ key: UNKNOWN_KEY, cwd: '', name: 'Unknown folder', label: 'Unknown folder', count: n, current: false });
+      out.push({ key: UNKNOWN_KEY, cwd: '', name: 'Unknown directory', label: 'Unknown directory', count: n, current: false });
     }
     return out;
   }
@@ -273,7 +273,7 @@ export const sessionMenuClient = `
     NS.dom.clear(filterChip);
     var icon = NS.icons && NS.icons.icon ? NS.icons.icon('folder', 'filter-icon') : null;
     if (icon) { filterChip.appendChild(icon); }
-    filterChip.appendChild(NS.dom.el('span', 'picker-label', option ? optionLabel(option) : 'All folders'));
+    filterChip.appendChild(NS.dom.el('span', 'picker-label', option ? optionLabel(option) : 'All directories'));
     filterChip.appendChild(NS.dom.el('span', 'filter-caret', '\\u25be'));
     filterChip.className = option ? 'picker-btn filter-chip on' : 'picker-btn filter-chip';
     // The unknown bucket has no path to show, so its tooltip is just the count.
@@ -299,7 +299,7 @@ export const sessionMenuClient = `
     if (show) {
       restoreBtn.title = current.cwd
         ? 'Show sessions in ' + current.cwd
-        : 'Show sessions in the current folder';
+        : 'Show sessions in the current directory';
       restoreBtn.setAttribute('aria-label', restoreBtn.title);
     }
   }
@@ -325,7 +325,7 @@ export const sessionMenuClient = `
     if (!filterMenu) { return; }
     NS.dom.clear(filterMenu);
     var total = (lastMessage && lastMessage.sessions ? lastMessage.sessions.length : 0);
-    filterMenu.appendChild(makeFilterRow(null, 'All folders', total ? plural(total) : ''));
+    filterMenu.appendChild(makeFilterRow(null, 'All directories', total ? plural(total) : ''));
     var options = sortedOptions();
     for (var i = 0; i < options.length; i++) {
       var option = options[i];
@@ -461,7 +461,7 @@ export const sessionMenuClient = `
     // union of both (the default once connected). The label has to say which, because
     // "the agent did not list this session" is exactly the difference a reader cares about.
     var origin = message && message.source === 'agent' ? 'from the agent'
-      : message && message.source === 'merged' ? 'from the agent + local sources'
+      : message && message.source === 'merged' ? 'from the agent + local cache'
       : 'from the local cache';
     // [CUSTOM- Filtered by a real folder: rows with no directory are hidden,
     // so say how many instead of letting them vanish (they are not "elsewhere" — they are
@@ -471,14 +471,14 @@ export const sessionMenuClient = `
     // (a bare "12 sessions" would read like the agent lost the rest). When the display
     // cap bites, say how many matched out of what was loaded (not "the agent's history").
     var countText = limited
-      ? 'Showing first ' + rendered.length + ' of ' + items.length
-        + (filterKey || query ? ' matching sessions (' + all.length + ' loaded)' : ' loaded sessions')
+      ? 'Showing ' + rendered.length + ' of ' + items.length
+        + (filterKey || query ? ' matching (' + all.length + ' loaded)' : ' loaded')
       : (filterKey || query ? items.length + ' of ' + all.length : String(all.length))
         + (all.length === 1 ? ' session' : ' sessions');
     headEl.appendChild(NS.dom.el('span', 'outline-count',
       all.length === 0 ? 'No previous sessions'
         : countText + ' \\u00b7 ' + origin
-          + (hidden > 0 ? ' \\u00b7 ' + hidden + ' without a folder' : '')));
+          + (hidden > 0 ? ' \\u00b7 ' + hidden + ' without a directory' : '')));
     if (message && message.error) {
       headEl.appendChild(NS.dom.el('span', 'outline-more', message.error));
     }
@@ -491,8 +491,8 @@ export const sessionMenuClient = `
         clear.setAttribute('data-clear-search', '');
         listEl.appendChild(clear);
       } else {
-        listEl.appendChild(NS.dom.el('div', 'outline-group', 'No sessions in this folder'));
-        var showAll = NS.dom.el('button', 'outline-item', 'Show all folders');
+        listEl.appendChild(NS.dom.el('div', 'outline-group', 'No sessions in this directory'));
+        var showAll = NS.dom.el('button', 'outline-item', 'Show all directories');
         showAll.type = 'button';
         // [CUSTOM- 空态逃生口用独立标记：click 里走 applyFilter('', false)，
         // 只临时显示全部、不写偏好（别跟菜单里的「All folders」那个显式决定混）。
@@ -560,7 +560,7 @@ export const sessionMenuClient = `
   function buildRowActions(item) {
     var actions = NS.dom.el('span', 'row-actions');
     var specs = [
-      { action: 'archive', icon: 'archive', label: 'Archive' },
+      { action: 'archive', icon: 'archive', label: 'Hide from history' },
       // [CUSTOM- 真删除（agent 侧 session/delete + 清本地缓存）。它比 Archive 重得多：
       // Archive 只是本地收起，Delete 不可撤销 —— 宿主会先弹二次确认。
       { action: 'delete', icon: 'trash', label: 'Delete' },
@@ -692,7 +692,7 @@ export const sessionMenuClient = `
     // candidate 'current' (the match itself stays a host-computed key: see the file
     // header). Two gates, both deliberate:
     // · 'filterOn' — the persisted preference; ON unless the user once chose
-    // 'All folders', which is a decision and sticks;
+    // 'All directories', which is a decision and sticks;
     // · 'askedCwd' — a default folder is only claimed when the address bar actually
     // showed one. With nothing focused (or a session whose directory is unknown) the
     // honest answer is the unfiltered list, not a folder picked on the user's behalf.
@@ -884,7 +884,7 @@ export const sessionMenuClient = `
     applyHistoryWidth();
     // The on/off preference survives a reload of this webview (the same mechanism
     // Times / Sub-agents use). The DIRECTORY deliberately does not — see show().
-    // [CUSTOM- Only an EXPLICIT 'All folders' (false) turns it off now;
+    // [CUSTOM- Only an EXPLICIT 'All directories' (false) turns it off now;
     // never having touched it means ON (the default flip described in the file header).
     var ui = NS.boot && NS.boot.recallUi ? NS.boot.recallUi() : {};
     filterOn = ui.historyFolderFilter !== false;
@@ -941,6 +941,8 @@ export const sessionMenuClient = `
       } else if (drawer.contains(event.target) || button.contains(event.target)) {
         return;
       }
+      // [CUSTOM- 2026-12-25] 从搜索框 / 列表里拖选文字、在抽屉外松手时，click 落在公共祖先上。
+      if (NS.dom.clickStartedInside && NS.dom.clickStartedInside(event, [drawer, button])) { return; }
       close();
     });
     close();

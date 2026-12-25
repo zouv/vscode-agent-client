@@ -62,10 +62,10 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
         return;
       }
       try {
-        await withProgress(`Starting new conversation with ${active.agentDisplayName}...`, () => sessions.newConversation());
+        await withProgress(`Starting new session with ${active.agentDisplayName}...`, () => sessions.newConversation());
       } catch (e) {
-        logError('Failed to start new conversation', e);
-        void vscode.window.showErrorMessage(`Failed to start new conversation: ${errorMessage(e)}`);
+        logError('Failed to start new session', e);
+        void vscode.window.showErrorMessage(`Failed to start new session: ${errorMessage(e)}`);
       }
     },
 

@@ -57,7 +57,7 @@ export class ElicitationHandler {
       log(`${LOG_PREFIX}: a form arrived with no field this panel can render`);
       return { action: 'decline' };
     }
-    const message = typeof params.message === 'string' ? params.message : 'Input needed';
+    const message = typeof params.message === 'string' ? params.message : 'Needs input';
     const content: ElicitationContent = {};
     for (const field of fields) {
       if (signal?.aborted) { return { action: 'cancel' }; }

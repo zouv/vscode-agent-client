@@ -2,7 +2,7 @@
   "name": "vscode-agent-client",
   "displayName": "VAC - VS Code Agent Client",
   "description": "VS Code Agent Client (VAC): chat with Claude Code and Codex through the Agent Client Protocol (ACP), with multi-session chat, permissions, forms, and a usage dashboard.",
-  "version": "1.25.2",
+  "version": "1.25.3",
   "publisher": "zouv",
   "license": "MIT",
   "icon": "resources/icon.png",
@@ -84,12 +84,12 @@
       },
       {
         "command": "vac.newConversation",
-        "title": "VAC: New Conversation",
+        "title": "VAC: New Session",
         "icon": "$(add)"
       },
       {
         "command": "vac.sendPrompt",
-        "title": "VAC: Send Prompt"
+        "title": "VAC: Focus Chat Panel"
       },
       {
         "command": "vac.cancelTurn",
@@ -134,7 +134,7 @@
       },
       {
         "command": "vac.showTraffic",
-        "title": "VAC: Show Protocol Traffic"
+        "title": "VAC: Show ACP Traffic"
       },
       {
         "command": "vac.reloadWebview",
@@ -150,12 +150,12 @@
       },
       {
         "command": "vac.attachFile",
-        "title": "VAC: Attach File to Prompt",
+        "title": "VAC: Attach File to Message",
         "icon": "$(attach)"
       },
       {
         "command": "vac.refreshAgents",
-        "title": "VAC: Refresh",
+        "title": "VAC: Refresh Agents",
         "icon": "$(refresh)"
       },
       {
@@ -368,7 +368,7 @@
         "vac.autoConnectOnOpen": {
           "type": "boolean",
           "default": true,
-          "description": "Connect the agent automatically when the chat panel opens (the agent process is prewarmed as soon as the view resolves, and the client connects as soon as the panel is ready). The panel's start card shows the same switch; changing either one updates the other."
+          "description": "Connect the agent automatically when the chat panel opens. Also shown on the start card."
         },
         "vac.defaultAgent": {
           "type": "string",
@@ -395,7 +395,7 @@
             "never"
           ],
           "default": "ask",
-          "description": "What to do with the sessions that were open when the window last closed: 'ask' shows a card on the empty panel offering to restore them (the card also offers a remember-my-choice switch), 'always' restores them without asking, 'never' ignores them and starts a fresh session."
+          "description": "What to do with the sessions that were open when the window last closed."
         },
         "vac.defaultWorkingDirectory": {
           "type": "string",
@@ -405,12 +405,12 @@
         "vac.autoAddWorkspaceFolders": {
           "type": "boolean",
           "default": false,
-          "description": "When a new session starts, add the other workspace folders as additional working directories (the same mechanism as the '+' menu's Workspace directories). They appear as removable chips on the draft page. Off by default: the agent can only reach the session's working directory."
+          "description": "Add other workspace folders as additional working directories for new sessions. Off by default."
         },
         "vac.logTraffic": {
           "type": "boolean",
           "default": false,
-          "description": "Log ACP protocol metadata to the output channel and log file (sensitive content and credentials are redacted). Disabled by default."
+          "description": "Write the redacted ACP JSON-RPC stream to the VAC Traffic channel and the log file. Disabled by default."
         },
         "vac.customModels": {
           "type": "array",
@@ -435,7 +435,7 @@
             ]
           },
           "default": [],
-          "description": "User-defined models injected into the agent's model list via the ACP '_meta.extraModels' field at session creation, so they appear in the model dropdown. Claude and the bundled zouv/codex-acp fork support this; the official Codex package ignores it. Picking a model still sends its modelId to the agent; whether it takes effect is up to the agent. The chat Settings panel stores them in the cross-IDE global config (~/.vac/config.json); a value here overrides it for this IDE."
+          "description": "Extra models injected into the agent's model list via ACP _meta.extraModels, so they appear in the model picker. Claude and the bundled codex-acp fork support this; the official Codex package ignores it. Stored in ~/.vac/config.json; a value here overrides it for this IDE."
         },
         "vac.modelProviders": {
           "type": "array",
@@ -452,7 +452,10 @@
               },
               "apiType": {
                 "type": "string",
-                "enum": ["anthropic", "openai"],
+                "enum": [
+                  "anthropic",
+                  "openai"
+                ],
                 "description": "Wire protocol: 'anthropic' providers serve Claude agents, 'openai' (Responses API) providers serve Codex."
               },
               "baseUrl": {
@@ -477,12 +480,16 @@
               },
               "headers": {
                 "type": "object",
-                "additionalProperties": { "type": "string" },
+                "additionalProperties": {
+                  "type": "string"
+                },
                 "description": "Extra HTTP headers sent to the provider."
               },
               "env": {
                 "type": "object",
-                "additionalProperties": { "type": "string" },
+                "additionalProperties": {
+                  "type": "string"
+                },
                 "description": "Extra environment variables for the agent process (e.g. ANTHROPIC_DEFAULT_SONNET_MODEL)."
               },
               "models": {
@@ -490,19 +497,31 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "modelId": { "type": "string" },
-                    "name": { "type": "string" },
-                    "description": { "type": "string" }
+                    "modelId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
                   },
-                  "required": ["modelId"]
+                  "required": [
+                    "modelId"
+                  ]
                 },
                 "description": "Models this provider offers; the first one is the default for a new session."
               }
             },
-            "required": ["id", "apiType", "baseUrl"]
+            "required": [
+              "id",
+              "apiType",
+              "baseUrl"
+            ]
           },
           "default": [],
-          "description": "Providers grouped by API key and base URL, each with its own models. A session picks its provider when it is created (Claude uses the anthropic endpoint, Codex the openai one); the choice is fixed for the life of the session. One provider may declare both endpoints, so a gateway configured once serves both agent kinds. Stored in the cross-IDE global config (~/.vac/config.json). Configure it from the chat Settings panel; a value here overrides it for this IDE."
+          "description": "Providers grouped by API key and base URL, each with its own models. A session picks its provider when created: Claude uses anthropic, Codex uses openai (Responses API). Stored in ~/.vac/config.json; configure from the chat Settings panel."
         },
         "vac.dashboard.enabled": {
           "type": "boolean",
