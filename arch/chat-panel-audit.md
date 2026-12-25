@@ -77,11 +77,11 @@
 
 - ~~`.tab-dot.attention`（死 CSS，设计预留）~~（2026-10-29 起由 unread 使用，不再是死 CSS）与
   无 sessionId 的 `error` notice（只进当前 DOM、不进 store）
-  ——后者在代码注释与 `pitfalls.md` #20 里写明了理由。
+  ——后者在代码注释与 `05-pitfalls.md` #20 里写明了理由。
 - `sanitize()` 放行整个 `data-*` 家族，而点击委托信任其中几个属性 —— 当前不可利用
   （`SafeMarkdown.html()` 把原始 HTML 转义成文本，无注入路径），但作为"将来 marked 新增钩子"的
-  兜底时形同虚设。见 `pitfalls.md` #21。
-- `'Claude Code'` 字面量剩 2 处（语义各不相同）——见 `pitfalls.md` #19 的处置原则：
+  兜底时形同虚设。见 `05-pitfalls.md` #21。
+- `'Claude Code'` 字面量剩 2 处（语义各不相同）——见 `05-pitfalls.md` #19 的处置原则：
   跨宿主/客户端或跨语义的重复，要么注释互指，要么让一侧成为唯一真源（走协议下发）。
 
 **其他值得知道的风险**

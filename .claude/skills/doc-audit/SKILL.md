@@ -16,7 +16,7 @@ description: 核对「AI 协作文档体系」与代码/彼此之间是否发生
 ### 1. 采集现状（只读，先看再说）
 
 - **先跑机械体检**：`sh check-docs.sh`——占位符 / 初始化块残留、根文档与 `CLAUDE.md` 导入、文档体量（按字符计，上限见 AGENTS §1.1）、CHANGELOG 疑似漏记，它会直接判出来，作为本次审计的起点。
-- 读 5 份根文档（`AGENTS.md` / `ARCHITECTURE.md` / `ROADMAP.md` / `CHANGELOG.md` / `HANDOFF.md`）与 `docs/00-目录.md`；有 `arch/` 分册的，按 ARCH §0.5 路由逐份对照。
+- 读 5 份根文档（`AGENTS.md` / `ARCHITECTURE.md` / `ROADMAP.md` / `CHANGELOG.md` / `HANDOFF.md`）与 `docs/00-outline.md`；有 `arch/` 分册的，按 ARCH §0.5 路由逐份对照。
 - 用 Glob / Grep 列出 `src/`（或该栈源码根）的顶层文件 / 目录与关键函数名，作为「真实代码现状」。
 - 若近期有提交，`git log --oneline -20 -- .` 看本项目有没有「改了代码却没进 CHANGELOG」的迹象。
 
@@ -36,7 +36,7 @@ description: 核对「AI 协作文档体系」与代码/彼此之间是否发生
 | **信息放错位置** | 对照 AGENTS §5.0 去向表 | 长期的坑写在 HANDOFF、运行命令散落多处、改动经过写进 ARCHITECTURE 等 |
 | **CHANGELOG 漏记 / 写法** | git log vs `[未发布]` / 版本区 | 有使用者可感知的改动没记入；条目写成长文；`[未发布]` 超过 15 条没提醒发版 |
 | **交叉引用失效** | 各文档里的相对链接、文件名与「ARCH §x / AGENTS §x」 | 指向不存在的文件或章节（如 skill 指向已改名的 docs 篇章） |
-| **docs 目录一致** | `docs/00-目录.md` vs `docs/` 实际文件 | 目录登记与实际文件对不上 |
+| **docs 目录一致 / 格式** | `docs/00-outline.md` vs `docs/` 实际文件；`check-docs.sh` 的 docs 命名、标题/引言模板校验 | 目录登记与实际文件对不上；文件名不是 `NN-kebab-case`；序号不从 00 连续；缺 00 大纲；多 H1；缺少 `这是什么/配套` 引言或未登记 |
 
 ### 3. 产出漂移清单（先报告，不擅自大改）
 

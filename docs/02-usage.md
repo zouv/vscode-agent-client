@@ -1,7 +1,7 @@
-# 02 · 使用说明（部署 / 维护 / 调试）
+# 使用说明（部署 / 维护 / 调试）
 
-> 面向使用者/维护者的操作手册。用自然语言讲清「怎么装、怎么用、数据怎么维护、出问题怎么自查」。
-> 技术选型见 [`01-技术栈说明.md`](01-技术栈说明.md)；代码在哪、怎么连见 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)。
+> **这是什么**：面向使用者/维护者的操作手册——怎么装、怎么用、数据怎么维护、出问题怎么自查。
+> **配套**：技术选型见 [`01-tech-stack.md`](01-tech-stack.md)；代码在哪、怎么连见 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)；开发与验收见 [`04-dev-workflow.md`](04-dev-workflow.md)。
 
 ---
 
@@ -20,11 +20,11 @@
 
 ---
 
-# 一、部署
+## 一、部署
 
-## 1. 怎么启动
+### 1. 怎么启动
 
-### 1.1 前置条件
+#### 1.1 前置条件
 
 | 依赖 | 用途 | 是否必须 |
 |---|---|---|
@@ -35,7 +35,7 @@
 | Node.js ≥ 22.13 | 本仓库开发、测试与打包工具（非扩展宿主运行时） | ⬜ 仅源码开发必须 |
 | `git` | 构建指纹取提交号 | ⬜ 可选（缺失则指纹显示 `nogit`） |
 
-### 1.2 配置
+#### 1.2 配置
 
 配置全部在 VS Code 设置里（前缀 `vac.`），不需要 `.env`。
 聊天面板右上角齿轮里的 **Settings** 面板还可切换设置界面语言（General → Language：English / 中文，默认 English）。
@@ -59,7 +59,7 @@ vac.dashboard.codexSessionsDir   Codex rollout 目录覆盖（默认 $CODEX_HOME
 > **不要写进仓库文件**。更好的做法：agent 要求认证时选它的 **API Key** 方式（如 Codex），
 > 输入的 key 存进 VS Code 的 Secret Storage，不落 settings.json，下次启动自动复用。
 
-### 1.2.1 Codex
+#### 1.2.1 Codex
 
 - 默认配置 `npx -y github:zouv/codex-acp#main`（fork 的 `main` 跟踪上游 `agentclientprotocol/codex-acp`，只保留上游未支持的本项目定制；旧包 `@zed-industries/codex-acp` 已废弃。若你自己的 `vac.agents` 里还写着旧包或官方 npm 包，激活时会弹窗提示一键替换，可选「不再询问」）。
 - 已用 `codex login` 登录过的机器无需再认证。否则首次建会话会弹认证方式：**ChatGPT**（浏览器登录）或
@@ -67,7 +67,7 @@ vac.dashboard.codexSessionsDir   Codex rollout 目录覆盖（默认 $CODEX_HOME
 - 换账号 / 清凭证：命令 `VAC: Log Out of Agent`（或 Agents 树右键），同时清掉存的 API key。
 - Codex 的模型、推理强度、审批/沙箱模式都在输入卡的选择器里；`vac.customModels` 会经 fork 的 `_meta.extraModels` 追加到模型列表，并由适配器在启动时合并进 Codex 的模型目录（保留 `~/.codex/config.toml` 的 `model_catalog_json` 条目），官方 `@agentclientprotocol/codex-acp` 不认这个扩展，只能走 Codex 自己的 `~/.codex/config.toml`。
 
-### 1.3 启动
+#### 1.3 启动
 
 ```bash
 npm install
@@ -83,9 +83,9 @@ npm run dev:host        # 编译 + 打开 Extension Development Host
 
 ---
 
-## 2. 怎么用（核心功能）
+### 2. 怎么用（核心功能）
 
-### 2.1 连接 agent 并开聊
+#### 2.1 连接 agent 并开聊
 
 1. 打开活动栏 **VAC** → **Agents** 视图，点某个 agent 行的插头图标（或命令面板 `VAC: Connect to Agent`）。
 2. 展开该 agent 可以看到历史会话；点会话即打开（能重放就重放，否则轻量恢复）。
@@ -93,13 +93,13 @@ npm run dev:host        # 编译 + 打开 Extension Development Host
 
 > ⚠️ 多个 agent 可以同时连着，各自有各自的会话；切换 agent 不会断开原来的那个。
 
-### 2.2 侧边栏 / 编辑区两个聊天面
+#### 2.2 侧边栏 / 编辑区两个聊天面
 
 - 侧边栏 Chat 视图与编辑区标签页**共享同一份记录**，关掉再打开不丢内容。
 - 编辑区入口：命令 `VAC: Open Chat in Editor Area`，或聊天视图标题栏的按钮。
 - 两个面各自记着自己的焦点会话，互不干扰。
 
-### 2.3 Dashboard（用量统计）
+#### 2.3 Dashboard（用量统计）
 
 - 打开 VAC 容器的 **Dashboard** 视图即可看到今日 / 7 天 / 30 天的 token 与成本估算、
   30 天趋势、按模型与项目的拆分、连接状态与最近会话。
@@ -108,16 +108,16 @@ npm run dev:host        # 编译 + 打开 Extension Development Host
 
 > ⚠️ **成本是估算**：按等价 API 价格计算，订阅用户并不按此付费；未知模型计入「未定价」而非 0 成本。
 
-### 2.4 轮次中补发消息
+#### 2.4 轮次中补发消息
 
 当 agent 声明支持 steering 时，轮次进行中再发一条消息会**追加到当前轮次**而不是排成新一轮。
 若 agent 回答「没有在跑的轮次」，客户端会自动回落成普通发送。
 
 ---
 
-# 二、维护
+## 二、维护
 
-## 3. 数据 / 配置文件在哪
+### 3. 数据 / 配置文件在哪
 
 | 文件 | 内容 | 位置 |
 |---|---|---|
@@ -131,7 +131,7 @@ npm run dev:host        # 编译 + 打开 Extension Development Host
 
 > `~/.vac` 可用环境变量 `VAC_HOME` 改到别处。
 
-## 4. 更新 / 刷新 / 重建
+### 4. 更新 / 刷新 / 重建
 
 ```bash
 npm run compile      # 重新打包（改了源码后）
@@ -141,7 +141,7 @@ npm run dev:host     # 或起宿主，窗口内 Ctrl+R
 Dashboard 的数据会增量更新（只读文件新增的字节）。要**从头重建**用量索引，删掉
 `<globalStorage>/usage-index.json` 后刷新 Dashboard 即可。
 
-## 5. 备份 / 迁移 / 重置
+### 5. 备份 / 迁移 / 重置
 
 - **备份**：`~/.vac/vac.log`、`<globalStorage>/usage-index.json`，以及扩展的 `workspaceState`
   （会话历史缓存）。真正的会话内容在 agent 自己的目录里（`~/.claude`、`~/.codex`）。
@@ -151,29 +151,33 @@ Dashboard 的数据会增量更新（只读文件新增的字节）。要**从�
 
 > ⚠️ 重置前建议先备份；`vac.sessionHistory.v1` 是 Memento key，改名会导致历史缓存整体丢失。
 
-## 6. 构建 / 发布
+### 6. 构建 / 发布
 
 | 操作 | 命令 | 产物 |
 |---|---|---|
 | 开发构建 | `npm run compile` | `dist/extension.js` |
 | 生产构建 | `npm run package` | `dist/extension.js`（压缩、外置 sourcemap） |
-| 打包安装包 | `npm run vsix` | `release/<name>-<version>.vsix`（按 `.vscodeignore` 排除源码与文档） |
+| 打包安装包 | `npm run vsix` | `release/<name>-<version>.vsix`（按 `.vscodeignore` 排除源码与中文文档；只打英文文档） |
 | 重新生成图标 | `npm run icon` | `resources/icon.svg`（侧边栏）与 `resources/icon.png`（插件徽标＋编辑区标签页） |
 
 > 图标是**生成物**：几何定义写在 `scripts/make-icon.mjs` 里，改外观改那里再重跑，不要手改产物。
 > 加 `--preview`（`node scripts/make-icon.mjs --preview`）会额外把 128/64/48/32/24/16 六个尺寸的
 > 预览图写到系统临时目录，方便目视核对。
 
-> 打包脚本 `scripts/package-vsix.mjs` 会先建好 `release/`（vsce 的 `--out` 目录不存在时不会自建），
-> 再调本地 vsce；仓库根目录不再产生 `.vsix`。额外参数可透传，如 `npm run vsix -- --pre-release`。
+> 打包脚本 `scripts/package-vsix.mjs` 会先跑 `scripts/check-docs-en.mjs` 校验英文文档，再建好 `release/`（vsce 的 `--out` 目录不存在时不会自建），
+> 然后调本地 vsce，并固定传入 `--readme-path README.en.md --changelog-path CHANGELOG.en.md`；
+> 仓库根目录不再产生 `.vsix`。额外参数可透传，如 `npm run vsix -- --pre-release`。
+
+> **双语文档约定**：开发时以中文 `README.md` / `CHANGELOG.md` 为主；`README.en.md` / `CHANGELOG.en.md` 是发版前由 `/release` 代理自动翻译更新的英文发布文档（保持版本标题/日期与中文一致，`[未发布]` ↔ `[Unreleased]`）。
+> `.vscodeignore` 排除中文 `README.md` / `CHANGELOG.md`，所以 `.vsix` 里只有英文文档（分别映射为扩展的 `README.md` / `CHANGELOG.md`）；`node scripts/check-docs-en.mjs` 可单独校验英文文档是否同步。
 
 > ⚠️ 新增顶层目录必须同步 `.vscodeignore`，否则会被打进 `.vsix` 发给用户。
 
 ---
 
-# 三、调试
+## 三、调试
 
-## 7. 行为不对 / 页面没反应（出问题怎么自查）
+### 7. 行为不对 / 页面没反应（出问题怎么自查）
 
 1. **先确认跑的是哪份代码**：输出通道 `VAC` 的第一行与聊天 webview 客户端启动日志里都有**构建指纹**
    （版本 · git sha · 打包时间 · bundle 哈希）。两处哈希一致才说明「窗口跑的是当前构建」；
@@ -183,7 +187,7 @@ Dashboard 的数据会增量更新（只读文件新增的字节）。要**从�
 3. **看 stderr**：agent 起不来时，用户唯一能看到的「为什么」就在 `[<agent> stderr]` 那几行里。
 4. **记录区布局类问题**：不要靠推理，用 `node scripts/preview-records.mjs` 无头截图**自己看**。
 
-## 8. 常见问题（FAQ）
+### 8. 常见问题（FAQ）
 
 **Q：点了连接没反应，或者一直停在「Connecting…」？**
 A：看 `VAC` 通道与 `[<agent> stderr]`。最常见的是 npx 正在下载适配器（等它跑完），
@@ -200,7 +204,7 @@ A：该模型不在内置价格表里。补价格见 `src/dashboard/usage/pricin
 A：agent 支持 `session/list` 时以 agent 为准；否则用本机缓存，而缓存是 `workspaceState` 作用域的，
 **换工作区就看不到**在别的工作区产生的记录。跨目录打开请从记录区的历史选择器走。
 
-## 9. 怎么跑测试 / 看测在哪
+### 9. 怎么跑测试 / 看测在哪
 
 ```bash
 npm run test:unit     # vitest：纯逻辑（core 的策略、SessionStore、AgentProfile、TailBuffer、dashboard 解析与聚合）

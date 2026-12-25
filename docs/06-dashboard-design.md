@@ -1,5 +1,10 @@
 # Dashboard（侧边栏 webview）· 设计
 
+> **这是什么**：Dashboard 的设计说明：数据源、去重规则、增量索引、成本口径、UI 结构与扩展点。
+> **配套**：代码位置见 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)；路线图后续项见 [`../ROADMAP.md`](../ROADMAP.md) P2-1。
+
+---
+
 功能落点：在既有的 `vac-client` 容器里放一个视图 id 为 `vac-dashboard` 的 webview——用量统计 + 快捷操作。
 **不用** `retainContextWhenHidden`、**不给 webview 代码上打包器**、**不加新依赖**。
 

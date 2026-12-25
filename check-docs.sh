@@ -280,6 +280,69 @@ if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; th
   fi
 fi
 
+# 7. docs/ 命名与格式（规范见 docs/00-outline.md）：NN-kebab-case（00 固定大纲）、索引登记、唯一 H1、标准引言与分隔线、LF。
+if [ -d docs ]; then
+  docs_count=0
+  docs_bad=0
+  if [ ! -f docs/00-outline.md ]; then
+    bad "缺少 docs/00-outline.md（docs 大纲文档）"
+    docs_bad=1
+  fi
+  for f in docs/*.md; do
+    [ -f "${f}" ] || continue
+    docs_count=$((docs_count + 1))
+    base="${f#docs/}"
+    if ! printf '%s' "${base}" | grep -qE '^[0-9]{2}-[a-z][a-z0-9]*(-[a-z0-9]+)*\.md$'; then
+      bad "docs 文件名不符合 NN-kebab-case（两位序号 + 全小写英文 kebab-case）：${base}"
+      docs_bad=1
+    fi
+    if [ "${base}" != "00-outline.md" ] && [ -f docs/00-outline.md ]; then
+      if ! grep -qF "](${base})" docs/00-outline.md; then
+        bad "docs/00-outline.md 未登记：${base}"
+        docs_bad=1
+      fi
+    fi
+    first="$(head -n 1 "${f}")"
+    case "${first}" in
+      '# '*) ;;
+      *) bad "${f} 首行必须是 '# 标题'"; docs_bad=1 ;;
+    esac
+    h1="$(awk '/^[[:space:]]*(```|~~~)/ { fence = !fence; next } !fence && /^# / { n++ } END { print n + 0 }' "${f}")"
+    if [ "${h1}" != "1" ]; then
+      bad "${f} 有 ${h1} 个 H1（正文只能有首行一个 H1，分节用 ##）"
+      docs_bad=1
+    fi
+    intro_ok="$(awk '
+      NR > 25 { exit }
+      /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+      fence { next }
+      /^> / {
+        if (index($0, "**这是什么**")) has_what = 1
+        if (index($0, "**配套**")) has_ref = 1
+      }
+      /^---[[:space:]]*$/ { has_rule = 1 }
+      END { print (has_what && has_ref && has_rule) ? 1 : 0 }
+    ' "${f}")"
+    if [ "${intro_ok}" != "1" ]; then
+      bad "${f} 开头缺少规范引言（前 25 行内需有 > **这是什么**、> **配套** 与 ---）"
+      docs_bad=1
+    fi
+    if [ "$(LC_ALL=C tr -cd '\r' < "${f}" | wc -c | tr -d ' ')" -gt 0 ]; then
+      bad "${f} 含 CRLF 换行（docs/ 统一 LF）"
+      docs_bad=1
+    fi
+  done
+  prefixes="$(for f in docs/*.md; do [ -f "${f}" ] && basename "${f}" | cut -d- -f1; done | sort | tr '\n' ' ')"
+  expected="$(i=0; while [ "${i}" -lt "${docs_count}" ]; do printf '%02d ' "${i}"; i=$((i + 1)); done)"
+  if [ "${prefixes}" != "${expected}" ]; then
+    bad "docs/ 序号应从 00 连续递增：期望 [${expected% }]，实际 [${prefixes% }]"
+    docs_bad=1
+  fi
+  if [ "${docs_bad}" -eq 0 ]; then
+    ok "docs/ 命名与格式统一（${docs_count} 个文件，00-outline.md 为大纲）"
+  fi
+fi
+
 printf '\n'
 if [ "${fail}" -gt 0 ]; then
   printf '\033[1;31m✗ %d 项硬错误\033[0m，%d 项警告。语义漂移请再跑 doc-audit。\n' "${fail}" "${warn}"

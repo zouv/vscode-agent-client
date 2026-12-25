@@ -14,9 +14,20 @@ if (!existsSync(vsce)) {
   process.exit(1);
 }
 
+const passthrough = process.argv.slice(2);
+const hasFlag = (flag) => passthrough.some(arg => arg === flag || arg.startsWith(`${flag}=`));
+const docsArgs = [];
+if (!hasFlag('--readme-path')) { docsArgs.push('--readme-path', 'README.en.md'); }
+if (!hasFlag('--changelog-path')) { docsArgs.push('--changelog-path', 'CHANGELOG.en.md'); }
+
+execFileSync(process.execPath, [join(root, 'scripts', 'check-docs-en.mjs')], {
+  cwd: root,
+  stdio: 'inherit',
+});
+
 mkdirSync(outDir, { recursive: true });
 
-execFileSync(process.execPath, [vsce, 'package', '--out', outFile, ...process.argv.slice(2)], {
+execFileSync(process.execPath, [vsce, 'package', '--out', outFile, ...docsArgs, ...passthrough], {
   cwd: root,
   stdio: 'inherit',
 });

@@ -55,6 +55,10 @@ description: 一键发布当前仓库：读取仓库自己的发布约定，更�
    ```
    检查非空。
 5. 运行 `sh check-docs.sh`（如果存在）和 `git diff --check`。
+6. **双语文档同步（仓库存在 `README.en.md` / `CHANGELOG.en.md` 时必做，代理自动完成，无需等用户提示）**：
+   - 以中文 `README.md` / `CHANGELOG.md` 为唯一源，把本次改动翻译并更新到 `README.en.md` / `CHANGELOG.en.md`。
+   - 版本标题与中文逐条对应：中文 `## [未发布]` ↔ 英文 `## [Unreleased]`；版本号与日期保持一致；README 保持相同标题层级、链接与代码块结构。
+   - 运行仓库校验脚本（如 `node scripts/check-docs-en.mjs`）直到通过。打包脚本会再校验一次，并只把英文文档打进 `.vsix`（中文根文档按 `.vscodeignore` 排除）。
 
 ## 2. 构建、回归、打包
 

@@ -143,7 +143,7 @@ adapter 的私有标记 `_meta."_claude/origin".kind = "task-notification"`）�
 因为无头预览与单测会在裸 node 下 require 它；任何一步失败只退化成 `unknown`，绝不抛）。
 
 **判读规则**：客户端那行与宿主那行一致 ⇒ 跑的是当前构建；客户端是**旧值** ⇒ 窗口是旧的；
-**压根没有这两行** ⇒ 这个窗口根本没重载过（改了代码只 `Ctrl+R` 之前先 `npm run compile`，见 `docs/dev-workflow.md`）。
+**压根没有这两行** ⇒ 这个窗口根本没重载过（改了代码只 `Ctrl+R` 之前先 `npm run compile`，见 `docs/04-dev-workflow.md`）。
 
 **顺带修掉的真凶：日志桥的配额**。客户端 `console.warn/error` 经 `clientLog` 转发进日志文件，
 原先的上限是**每次加载共 50 条**（终身）。实测这 50 条被 `[vac] renderMarkdown asked` 那条诊断
@@ -248,7 +248,7 @@ Side 后来使用独立记录（见 §5.55）⇒ `setUiPref` 自此有三个写�
 草稿 tab / 离开条带 / 无坐标 / 原位不写盘）+ 地址栏 2 条；宿主 `npm test` 新增
 `chat panel: Times prefs` 4 条（三个写者互不覆盖、垃圾进不去、200 条上限、boot 的 `defaultCwd` 非空）。
 布局用 `preview-records.mjs` 的 `#nosessionheaderprobe` **读数字**：`gapRight == padRight`（Times 贴右缘）、
-`cwdDisabled: true`、`cwdText` 是默认目录。**201 的真机拖拽不在自动覆盖范围**（见 `docs/03-验收清单.md` 验收 210）。
+`cwdDisabled: true`、`cwdText` 是默认目录。**201 的真机拖拽不在自动覆盖范围**（见 `docs/03-acceptance-checklist.md` 验收 210）。
 
 ### 5.46 回填分帧、滚动诊断不读几何、长任务看门狗（CUSTOM-20261008-202）
 
@@ -283,7 +283,7 @@ Side 后来使用独立记录（见 §5.55）⇒ `setUiPref` 自此有三个写�
 `#mdsliceprobe` 档（同一条 DOM 上"整批一次"与"分帧"对照）。
 ⚠️ **探针复现不出真机那 50 秒**：合成条目（300×5KB）整批只花 ~20ms、分帧反而 ~165ms（多出来的帧各自
 要重排），而真机是 **~360ms/条**（50s/139）—— 差两个数量级。所以它只能说明"分帧之后一个批次绝不落在
-单个任务里"，**不能**证明真机修好；真机判据是下一次的 `longtask` 日志行（`docs/03-验收清单.md` 验收 211）。
+单个任务里"，**不能**证明真机修好；真机判据是下一次的 `longtask` 日志行（`docs/03-acceptance-checklist.md` 验收 211）。
 
 **2026-10-21 补充（用户再次报"滚动条触底、底部内容被输入卡盖住"）**：当天日志（`~/.vac/vac.log`）
 里 242 条 `scroll#` 全部自洽，四个病灶标记（`clamped-short` / `follow-fell-short` /

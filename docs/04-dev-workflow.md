@@ -1,10 +1,7 @@
 # 本地开发与验收流程
 
-> **这是什么**：怎么把扩展跑起来、怎么改完立刻看到效果、手动验收时该看哪几个地方。
-> 属于**按需查阅**文档——`AGENTS.md` 只留一行指针，避免给每个会话都加这个上下文。
->
-> **配套**：代码位置查 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)；历史坑点查 [`pitfalls.md`](./pitfalls.md)；
-> 面板的手动验收清单（编号 1~241）见 [`03-验收清单.md`](03-验收清单.md)。
+> **这是什么**：怎么把扩展跑起来、怎么改完立刻看到效果、手动验收时该看哪几个地方；属于**按需查阅**文档，`AGENTS.md` 只留一行指针。
+> **配套**：代码位置查 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)；历史坑点查 [`05-pitfalls.md`](05-pitfalls.md)；面板手动验收清单（编号 1~241）见 [`03-acceptance-checklist.md`](03-acceptance-checklist.md)。
 
 ---
 
@@ -132,7 +129,7 @@ node scripts/preview-records.mjs --print    # 只生成 HTML 不截图
 | 嵌套推断的护栏行为 | ✅ | `src/test/nesting.test.ts`（11 条） |
 | **ACP 表单请求（elicitation / AskUserQuestion）** | ⚠️ 桥可单测，协议面须探针 | 桥的逻辑（FIFO/三态/降级）由 `src/test/elicitation-bridge.test.ts` 覆盖；客户端表单由桩 DOM 覆盖；**"adapter 到底发不发、发的形状对不对"只能实跑**：`node scripts/probe-elicitation.mjs`（真 agent、一轮额度、会在会话历史留一条）。它支持 `--no-answer` / `--reopen <id>` 复现"会话停在提问上"，**实测重开不会重抛提问**（pitfalls #32） |
 | **宿主发给 webview 的协议流**（记录有没有建出来、有没有永远 streaming、快照与增量是否一致） | ✅ | `src/test/chat-panel.test.ts`（`CUSTOM-20260925-054`），由**真实抓包的 replay 夹具**驱动 |
-| **布局与观感**（空白条、条目被压扁、diff 被折叠、按钮化后外观错位、焦点环、滚动跟随） | ⚠️ **记录区可自动截图；其余仍须人工** | `preview-records.mjs`（`CUSTOM-20260929-116`）把 webview **真正用的** CSS/标记/客户端模块拼成一个独立 HTML，交给本机 Chrome/Edge **无头截图**（`#expanded` / `#collapsed` 各一张）⇒ 记录区的折/展形状、占几行、有没有重复的首行，**在 F5 之前就能看到**（这一条是 `114/115/116` 连续两次翻车换来的，见 `docs/pitfalls.md` #31）。它**测不了**：真实主题色与字体度量、VS Code 自己的布局（气泡宽度、侧边栏宽度是脚本自己选的）、以及**交互本身**。**jsdom 不是 Chromium**，用它测布局只会给出假信心。
+| **布局与观感**（空白条、条目被压扁、diff 被折叠、按钮化后外观错位、焦点环、滚动跟随） | ⚠️ **记录区可自动截图；其余仍须人工** | `preview-records.mjs`（`CUSTOM-20260929-116`）把 webview **真正用的** CSS/标记/客户端模块拼成一个独立 HTML，交给本机 Chrome/Edge **无头截图**（`#expanded` / `#collapsed` 各一张）⇒ 记录区的折/展形状、占几行、有没有重复的首行，**在 F5 之前就能看到**（这一条是 `114/115/116` 连续两次翻车换来的，见 `docs/05-pitfalls.md` #31）。它**测不了**：真实主题色与字体度量、VS Code 自己的布局（气泡宽度、侧边栏宽度是脚本自己选的）、以及**交互本身**。**jsdom 不是 Chromium**，用它测布局只会给出假信心。
 **但"点击"是可以在这里量的**（`#stickynarrowstickyclickprobe`、`#linkclickprobe`）：驱动脚本在真页面上派发一次真 `MouseEvent`，把**桥的出口**（`NS.bridge.post`）拦下来记一笔就得到"这次点击到底发了什么消息"——不需要人去看 Output。前提是那条链**同步**走完（CLICK → 委托 → post）；要等异步回填的（如 `window.postMessage` 那类）就得按 `#bootround` 的姿势挂定时器晚采样。键盘 / 悬停 / 读屏仍然只能人工 |
 | **键盘与读屏**（Tab 顺序、`aria-busy` 的播报时机、焦点落点） | ❌ **必须人工** | 需要真交互与辅助技术 |
 | **需要真实 agent 的行为**（replay 内容、权限弹窗、工具卡内容） | ⚠️ 夹具化后✅ | 协议形状变了要**重抓**夹具（见下）；抓包本身要花额度 |
@@ -151,7 +148,7 @@ node scripts/capture-acp-replay.mjs --out src/test/fixtures/claude-code-session-
 `chat-panel: real session/load replay` 那条**诊断**输出——它打印 live 与 replay 的**通知类型直方图**。
 `replay:` 里有 `agent_message_chunk` / `agent_thought_chunk` ⇒ **是我们丢了**；
 没有 ⇒ agent 没回放，那时该改的是渲染方式，而不是去修丢内容。
-（这条判据是 `CUSTOM-20260925-055` 用一整天换来的，见 `docs/pitfalls.md` #22。）
+（这条判据是 `CUSTOM-20260925-055` 用一整天换来的，见 `docs/05-pitfalls.md` #22。）
 
 ---
 
@@ -176,8 +173,19 @@ node scripts/capture-acp-replay.mjs --out src/test/fixtures/claude-code-session-
 
 ## 手动验收清单
 
-> 已独立成篇：[`03-验收清单.md`](03-验收清单.md)——编号 1~241、按日期分批（2026-09-26 起）。
+> 已独立成篇：[`03-acceptance-checklist.md`](03-acceptance-checklist.md)——编号 1~241、按日期分批（2026-09-26 起）。
 > **布局与观感类问题只能人工验收**，改面板前后按那份清单抽查。
+
+---
+
+## 双语文档与发布
+
+开发时只维护中文源：`README.md` 与 `CHANGELOG.md`（`[未发布]` 区）。英文 `README.en.md` / `CHANGELOG.en.md` 是**发布文档**：
+
+- 触发 `/release X.Y.Z` 时，由执行发布的代理解析并翻译本次中文改动，自动更新 `README.en.md` / `CHANGELOG.en.md`（不需要手工先译）；版本标题与日期逐条对应，`[未发布]` ↔ `[Unreleased]`。
+- `npm run vsix`（`scripts/package-vsix.mjs`）会先跑 `node scripts/check-docs-en.mjs`：英文文件缺失、标题结构不一致、版本标题不一致、含未翻译中文或缺少当前版本条目都会失败。
+- 打包时 `.vscodeignore` 排除中文 `README.md` / `CHANGELOG.md`，vsce 用 `--readme-path README.en.md --changelog-path CHANGELOG.en.md` 把英文文档映射成 VSIX 内的 `README.md` / `CHANGELOG.md`；VSIX 不包含中文文档。
+- 单独校验英文文档：`node scripts/check-docs-en.mjs`。
 
 ---
 

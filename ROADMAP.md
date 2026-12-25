@@ -95,7 +95,7 @@ Tab 栏右侧**设置面板**（General/Chat/Appearance/Advanced，左侧分组�
 
 `session/delete`（真删除会话）、`session/fork`（从助手消息分叉）与 **sub-agent 子会话**（声明 draft
 `subagents` 能力 + 卡片/取消）三项落地；fork 适配器升级到上游 **v0.91.0**（保留自研 `_meta.extraModels`）。
-另产出 [`docs/acp-protocol.md`](docs/acp-protocol.md) —— ACP 协议接口 + claude-agent-acp 功能对照表
+另产出 [`docs/07-acp-protocol.md`](docs/07-acp-protocol.md) —— ACP 协议接口 + claude-agent-acp 功能对照表
 （逐条标「已用 / 值得补 / 暂不用」）。细节见 `CHANGELOG [1.3.0]`。
 
 ### M2 · 上架前打磨（2026-10-13）
@@ -149,7 +149,7 @@ Chat 面板子系统，新增侧边栏 Dashboard（用量统计）。细节见 `
 
 | # | 任务 | 说明 |
 |---|------|------|
-| P2-1 | Dashboard 第二轮 | 按 `docs/dashboard-design.md` 的扩展点补：按项目/模型的时间趋势、导出、更细的成本拆分 |
+| P2-1 | Dashboard 第二轮 | 按 `docs/06-dashboard-design.md` 的扩展点补：按项目/模型的时间趋势、导出、更细的成本拆分 |
 | P2-2 | 价格表校验 | `dashboard/usage/pricing.ts` 的 `PRICING_AS_OF` 与各档价格需按官方口径复核。2026-11-19 已补 Codex/OpenAI 常用型号（gpt-5-codex、gpt-5.1-codex、o3、o4-mini 等） |
 | P2-3 | 更多 agent 接入 | 保持「加 agent 只动 `agents/AgentProfile.ts` + 配置」这一约束不被破坏；能力位现有 `transcriptStore` / `nesting` / `messageFork` / `customModels` |
 | P2-4 | ~~记录区长对话性能~~ | ✅ 2026-11-02：增量文本、合帧、预览与 prose 缓存、流式 Markdown 稳定块/尾块及原生正文渲染窗口；保留记录 DOM（非 DOM 卸载式虚拟列表），详见 `arch/chat-performance.md` |

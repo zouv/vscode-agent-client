@@ -114,7 +114,7 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 | `src/ui/chat/SideChatPanel.ts` | `vac-side-chat` 临时面板：每次打开新建 Side tab，成员/引用按 sessionId 隔离，异常只回滚本次 fork；活动 tab 右邻优先后继，源关闭批量清理其子 Side，不注册 serializer | Side 生命周期 |
 | `src/ui/SessionTreeProvider.ts` | Agents 树：agent → 会话（来源 `session/list` 或本地缓存）；刷新已合并节流（50ms） | 树结构 / 右键菜单 |
 | `src/ui/StatusBarManager.ts` | 状态栏 `$(hubot) VAC: <status>` | 状态显示 |
-| `src/dashboard/` | Dashboard 视图与用量统计（数据层纯逻辑，见 `docs/dashboard-design.md`） | 统计指标 / 数据源 |
+| `src/dashboard/` | Dashboard 视图与用量统计（数据层纯逻辑，见 `docs/06-dashboard-design.md`） | 统计指标 / 数据源 |
 | `src/utils/Logger.ts` | VAC / VAC Traffic 双通道；traffic 默认关闭，`LogPrivacy.redactTraffic` 脱敏内容/凭证；`FileLog` 1MB 排队、运行中 5MB 轮转、串行 flush；deactivate 等待刷盘 | 隐私 / 轮转 / 退出刷盘 |
 | `src/utils/BuildInfo.ts` | 构建指纹（版本·git sha·打包时间·bundle 哈希）；`readPackageVersion()` 也被 `ConnectionManager` 用作 `clientInfo.version` | 日志身份标识 |
 | `src/test/*.test.ts` | 真实 Extension Host 的 mocha 测试（**用 Tab 缩进**） | 改扩展 id / 命令前缀 / 面板协议 |
@@ -205,7 +205,7 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 
 > 做运维任务只读本节 + `scripts/`，不用打开业务代码。
 >
-> **与 docs/02 分工**：本节只留**脚本位置指针**；具体**操作步骤/参数/坑**以 [`docs/02-使用说明.md`](docs/02-使用说明.md) 为准。
+> **与 docs/02-usage.md 分工**：本节只留**脚本位置指针**；具体**操作步骤/参数/坑**以 [`docs/02-usage.md`](docs/02-usage.md) 为准。
 
 - CI：`.github/workflows/ci.yml`，Windows/Ubuntu × VS Code 1.85.0/stable，全量 audit 闸门；`scripts/run-tests.mjs` 经 `VSCODE_TEST_VERSION` 选宿主，`src/test/index.ts` 用 Mocha API 串行运行。开发工具要求 Node≥22.13；扩展 bundle target=node18，VS Code 最低仍为 1.85。
 - 测试编译：`scripts/compile-tests.mjs` 为 out 的 CJS 测试打包 ESM-only SDK 与 Mocha 串行 API，再 tsc；不依赖新宿主的 require(ESM)，不加载现代 CLI/并行 worker。最低宿主的真实进程夹具各代都传 `--ms-enable-electron-run-as-node`（不只 Windows）；终端测试超时带 PID 计数与 stderr。
@@ -213,6 +213,7 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
   产物 `dist/extension.js`，**唯一入口** `src/extension.ts`（`package.json` 的 `main`）；同一脚本把
   `@mermaid-js/tiny` 的 `dist/mermaid.tiny.js` 复制到 `dist/media/`，由 webview 通过 `data-mermaid-src` 懒加载。
 - 统一管理脚本：`sh manager.sh help`；文档体检：`sh check-docs.sh`；agent 握手探针：`node scripts/probe-agent-init.mjs --agent "<命令>" [--session] [--out f.json]`（只握手 / 建空会话，输出可能含本机配置，别提交）。
+- **双语文档 / VSIX 打包**：`scripts/package-vsix.mjs` 先跑 `scripts/check-docs-en.mjs` 校验 `README.en.md` / `CHANGELOG.en.md` 与中文源同步，再以 `--readme-path README.en.md --changelog-path CHANGELOG.en.md` 调 vsce；`.vscodeignore` 排除中文 `README.md` / `CHANGELOG.md`，VSIX 只带英文文档。英文文件由 `/release` 流程自动翻译更新（`[未发布]` ↔ `[Unreleased]`）。
 - 开发宿主：`npm run dev:host`（`scripts/dev-host.mjs`，不挂调试器）；断点调试走 `.vscode/launch.json`。无头截图验收：`npm run compile-tests` 后 `node scripts/preview-records.mjs`。
 - **图标**：`npm run icon`（`scripts/make-icon.mjs`）。`resources/icon.svg` 与 `resources/icon.png`
   **都是生成物，不要手改**——几何写在脚本顶部的 `MARKS`，改那里再重跑。
@@ -232,4 +233,4 @@ ESLint flat config（`--max-warnings 0`）；**vitest** 跑纯逻辑（`src/**/*
 - **webview 的字号/布局改动要先确认预览基准，再谈结论**：`preview-records.mjs` 的预览主题
   缺 `--vscode-font-size` 这类**非配色** token 时，页内 `em` 的解析基准会静默跑偏
   （实测放大 ~1.79×），真机的问题在截图里复现不出来、"看着挺好"是假绿。
-  `#tabsprobe` 读数里的 `baseFont` 必须是 13px —— 见 `docs/pitfalls.md` #66。
+  `#tabsprobe` 读数里的 `baseFont` 必须是 13px —— 见 `docs/05-pitfalls.md` #66。

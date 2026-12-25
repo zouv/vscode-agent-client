@@ -29,7 +29,7 @@
 实际做的是**「看得见就不建记录」**。实时路径靠一个巧合掩盖了它（agent 实时先发一个空白分片，
 按反判据"不是空白"⇒ 记录被建出来，之后正文走合并分支），而 `session/load` 的 replay 是
 **单块真切正文、前面没有空白** ⇒ 助手正文与 Thought 记录**整条被丢**。
-完整复盘见 `docs/pitfalls.md` #22 —— 那一节比这里更该读。
+完整复盘见 `docs/05-pitfalls.md` #22 —— 那一节比这里更该读。
 
 **两条重开路径本来就不同**（这是所有相关排查的第一道分岔，别再重复怀疑）：
 
@@ -63,7 +63,7 @@ node scripts/capture-acp-replay.mjs --out src/test/fixtures/claude-code-session-
 **这一层不测什么（写在文件头，也写在这）**：**不做 DOM 测试**。
 它能判定的三类问题全在协议流上可判，而这样测试不依赖 webview、跑得快、不会因布局细节而脆。
 **布局类问题**（空白条 / 条目被压扁 / diff 被折叠 / 按钮化后外观错位）仍只能人工验收——
-`docs/03-验收清单.md` 里的那些项**仍然有效，不要因为"有测试了"就跳过**。
+`docs/03-acceptance-checklist.md` 里的那些项**仍然有效，不要因为"有测试了"就跳过**。
 
 **同族的收尾（053）**：`user_message_chunk` 到达时要 `finalizeEntries({only:'assistant'})`，
 `session-load-end` 时要 `finalizeEntries()`——replay 是**有限**流，结束后不可能还有东西在流式。
@@ -137,7 +137,7 @@ open，而 `openedLive` 在它 resolve 之后**强制聚焦**——重复点击�
 - **cwd 在会话创建后不可改**（协议只提供 `session/new` / `session/load` 时的 `additionalDirectories`，
   没有"改 cwd"）。所以 UI 上它只能是"新建时选"，已发出消息的会话里它是只读的。
 - **打开历史会话会按需连接（083）**：`openExistingSession` 在**读能力之前**先
-  `await ensureConnected(agentName, opts.cwd)`。原因见 `pitfalls.md` #30：
+  `await ensureConnected(agentName, opts.cwd)`。原因见 `05-pitfalls.md` #30：
   `session/load` / `resume` 的能力来自 ACP 的 `initialize` 握手，**没连接过 ⇒ 缓存里没有 ⇒
   旧代码把它读成"这个 agent 不支持"**。历史选择器未连接时列的是**本地缓存**（设计如此，
   计数行写着 "from the local cache"），所以那会儿每一条都点得动、每一条都失败。

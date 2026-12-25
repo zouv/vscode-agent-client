@@ -3583,7 +3583,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     if (this.isSessionOnScreen(input.sessionId)) { return; }
     const label = this.sessionLabel(input.sessionId);
     const sent = this.notifier.notify({ ...input, label });
-    // The persisted log is the debugging entry point (docs/dev-workflow.md): "did we
+    // The persisted log is the debugging entry point (docs/04-dev-workflow.md): "did we
     // notify, and about what" must be answerable without a screenshot. The wording
     // itself is `composeNotice`'s; this line carries the identity.
     log(`${LOG_PREFIX}: notify ${input.kind} ${input.sessionId} ${sent ? 'sent' : 'duplicate'} (${label})`);

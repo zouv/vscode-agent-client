@@ -11,6 +11,14 @@
 
 ---
 
+## [未发布]
+
+### 变更
+- **docs/ 文档命名与格式统一**：`docs/` 统一为 `NN-kebab-case` 英文文件名（两位序号 + 全小写 ASCII kebab-case，`00-outline.md` 固定为大纲，序号从 00 连续递增），所有文档统一为「唯一 H1 + `> **这是什么**` / `> **配套**` 引言 + `---` 分节」模板；`sh check-docs.sh` 新增 docs 命名、索引登记、H1 唯一性、引言与 LF 校验，并同步更新 `doc-record` / `doc-audit` 规则。
+- **VSIX 改为只打包英文文档**：开发时仍以中文 `README.md` / `CHANGELOG.md` 为主；触发 `/release` 时发布流程会自动翻译并更新 `README.en.md` / `CHANGELOG.en.md`，`npm run vsix` 校验后只把英文文档（映射为扩展的 `README.md` / `CHANGELOG.md`）打进 `.vsix`，中文根文档不再随包分发。
+
+---
+
 ## [1.25.3] - 2026-12-25
 
 ### 变更
@@ -539,7 +547,7 @@
 ### 验证
 - lint / typecheck 通过；175 项单元测试（27 文件）通过；本地 VS Code 宿主 657 项测试通过。
 - 完整 Chromium 预览通过且无页面异常；`sh check-docs.sh` 通过。
-- 真机验收（`docs/03-验收清单.md` 257–258）尚未执行；远程 CI 结果以 GitHub Actions 为准。
+- 真机验收（`docs/03-acceptance-checklist.md` 257–258）尚未执行；远程 CI 结果以 GitHub Actions 为准。
 
 ## [1.9.1] - 2026-11-03
 
@@ -805,7 +813,7 @@
 - Custom models / Agent configuration 的摘要移到文字列，Edit… 按钮与其它设置的控件右缘对齐。
 
 ### 安全
-- 新增 `docs/dev-workflow.md`「隐私与个人信息（提交 / 发布前必查）」：禁止清单、三条检查命令、
+- 新增 `docs/04-dev-workflow.md`「隐私与个人信息（提交 / 发布前必查）」：禁止清单、三条检查命令、
   真机夹具采集规范与泄露后的处理流程；`AGENTS.md` §3 增加对应铁律。
 - 清理测试与文档里残留的内部项目路径和文件名，统一为中性占位。
 

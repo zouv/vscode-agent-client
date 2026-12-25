@@ -1,11 +1,9 @@
 # ACP 协议接口 · 插件使用情况对照
 
-> **这份文档是什么**：把 **ACP 协议接口全貌** 与 **claude-agent-acp 适配器功能全貌**
-> 各盘一遍，并逐条标注「本插件已用 / 未用但值得补 / 未用可暂不使用」。
-> 它是**维护者视角的对照表**——决定「下一步补哪个能力」时先读它，不必再去翻 SDK 的 `.d.ts` 或抓包。
->
-> **面向人**（维护者），与面向 AI 的 [`ARCHITECTURE.md`](../ARCHITECTURE.md)（代码在哪）分工不同：
-> 这里回答「协议/适配器**有什么**、我们**用没用**、**要不要补**」。
+> **这是什么**：把 **ACP 协议接口全貌** 与 **claude-agent-acp 适配器功能全貌** 各盘一遍，并逐条标注「本插件已用 / 未用但值得补 / 未用可暂不使用」；它是**维护者视角的对照表**——决定「下一步补哪个能力」时先读它，不必再去翻 SDK 的 `.d.ts` 或抓包。
+> **配套**：代码在哪见 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)；使用与维护见 [`02-usage.md`](02-usage.md)；版本变更见 [`../CHANGELOG.md`](../CHANGELOG.md)。
+
+---
 
 ## 记录元信息（更新时请改这里）
 
@@ -27,12 +25,12 @@
 
 ---
 
-# 第一部分 · ACP 协议接口全貌
+## 1. ACP 协议接口全貌
 
 > 方法名 → 本插件使用情况。**能力门槛**指 agent 需在 `initialize` 响应里声明对应能力，否则不可用。
 > 图例：**✅ 已用** · **🟡 未用但值得补** · **⚪ 未用可暂不使用**。
 
-## 1.1 Agent 侧请求（插件作为 Client 发起，`Agent` 接口上的方法）
+### 1.1 Agent 侧请求（插件作为 Client 发起，`Agent` 接口上的方法）
 
 | 方法 | 说明 | 能力门槛 | 插件使用情况 |
 |---|---|---|---|
@@ -54,7 +52,7 @@
 | `providers/list` `providers/set` `providers/disable` | provider 配置（**UNSTABLE**） | `providers` | **⚪** 多 provider 动态配置；插件固定两个 agent，用不上 |
 | `nes/start` `nes/suggest` `nes/close` | Next Edit Suggestions（**UNSTABLE**） | — | **⚪** 编辑器内联补全，与聊天面板形态不搭 |
 
-## 1.2 Agent 侧通知（插件 → agent）
+### 1.2 Agent 侧通知（插件 → agent）
 
 | 方法 | 说明 | 插件使用情况 |
 |---|---|---|
@@ -62,7 +60,7 @@
 | `document/didOpen` `didChange` `didClose` `didSave` `didFocus` | 编辑器文档状态同步（**UNSTABLE**） | **🟡** 让「当前文件上下文」更准；现有 attachFile 覆盖部分，接口可能变 |
 | `nes/accept` `nes/reject` | 采纳/拒绝建议（**UNSTABLE**） | **⚪** 同 NES，方向不搭 |
 
-## 1.3 Client 侧请求（agent → 插件；插件需实现的能力）
+### 1.3 Client 侧请求（agent → 插件；插件需实现的能力）
 
 > 本插件集中在 [`core/AcpClientImpl.ts`](../src/core/AcpClientImpl.ts)（门面）与 `src/handlers/*`。
 
@@ -77,20 +75,20 @@
 **插件在 `initialize` 里声明的 `clientCapabilities`**（[`ConnectionManager.ts`](../src/core/ConnectionManager.ts)）：
 `fs.{readTextFile,writeTextFile}` · `terminal:true` · `elicitation:{form:{}}` · `subagents:{}` · `session.configOptions.boolean:{}`（2026-10-25 起，布尔配置项按 `{type:'boolean', value}` 设置）。
 
-## 1.4 Client 侧通知（agent → 插件）
+### 1.4 Client 侧通知（agent → 插件）
 
 | 方法 | 说明 | 插件使用情况 |
 |---|---|---|
 | `session/update` | **核心流式通道**（消息块 / 工具调用 / plan / 用量 / 命令 / 配置…全走它） | **✅** `SessionUpdateHandler` → 面板 |
 | `elicitation/complete` | url 模式表单回执 | **⚪** 仅当支持网页表单才需要；当前刻意只声明 form |
 
-## 1.5 协议级
+### 1.5 协议级
 
 | 方法 | 说明 | 插件使用情况 |
 |---|---|---|
 | `$/cancel_request` | SDK 层取消**单个在途请求** | **⚪** SDK 机制；插件用 `session/cancel` 已满足需求 |
 
-## 1.6 `session/update` 的更新类型（`SessionUpdate` 联合）
+### 1.6 `session/update` 的更新类型（`SessionUpdate` 联合）
 
 | 更新类型 | 说明 | 插件使用情况 |
 |---|---|---|
@@ -111,13 +109,13 @@
 
 ---
 
-# 第二部分 · claude-agent-acp 功能全貌
+## 2. claude-agent-acp 功能全貌
 
 > **它是什么**：Claude Code CLI 的 ACP 适配器（npm `@agentclientprotocol/claude-agent-acp`，作者 Zed Industries，
 > 原 `@zed-industries/claude-code-acp`），把 Claude Code 包装成标准 ACP agent，供任意 ACP 客户端拉起。
 > 声明版本见抓包 `agentInfo`（本仓夹具抓到 0.84.0；fork 基点 0.89.1；官方最新 0.91.0）。
 
-## 2.1 握手 / 能力（抓包 `agentCapabilities` 实录）
+### 2.1 握手 / 能力（抓包 `agentCapabilities` 实录）
 
 ```jsonc
 {
@@ -147,7 +145,7 @@
 | `providers` | 多 provider（UNSTABLE，当前空） | **⚪** |
 | `_meta.claudeCode.promptQueueing` | Claude Code 侧提示词排队 | **⚪** 与 steering 语义重叠，暂不用 |
 
-## 2.2 会话 / 轮次
+### 2.2 会话 / 轮次
 
 | 功能 | 插件使用情况 |
 |---|---|
@@ -159,7 +157,7 @@
 | 工具集 Bash / Read / Write / Edit / Glob / Grep / **Agent（子代理）** + `_meta.claudeCode.toolResponse` | **✅** 渲染 |
 | `_meta.extraModels`（客户端注入自定义模型） | **✅** VAC fork 的定制扩展 |
 
-## 2.3 值得补的（汇总）
+### 2.3 值得补的（汇总）
 
 | 功能 | 价值 | 备注 |
 |---|---|---|
@@ -173,7 +171,7 @@
 | `mcpCapabilities` | **中** — 会话级 MCP server 配置 | 需 UI |
 | `document/did*` | **低** — 当前文件上下文更准 | UNSTABLE |
 
-## 2.4 「已实现」三项的逐条核实（2026-10-16）
+### 2.4 「已实现」三项的逐条核实（2026-10-16）
 
 | 项 | 结论 | 证据 |
 |---|---|---|
@@ -181,7 +179,7 @@
 | **additionalDirectories** | ✅ **已实现** | 输入框 `+` 菜单 → `pickDirectory`(`purpose:'additionalDirectories'`) → 草稿 chips 行 `#additionalDirectories`；建会话时经 `SessionManager.newAcpSession` 的 `additionalDirectories` 传入（**先按能力校验**再发）；已有会话只读 |
 | **embeddedContext** | ✅ **已实现（部分映射）** | 文件引用 → ACP `resource_link` 块（`ChatPanelHost.ts:1091`）；编辑器「当前打开文件 + 选区行区间」经 `readActiveFileFrom` 进引用栏；IDE 注入的 `<ide_opened_file>` 渲染成消息上的文件 chip。**注意**：`embeddedContext` 是 agent 的 `promptCapabilities`（它**能收**内嵌上下文），客户端侧我们用的正是 `resource_link`/文本块这一路，属正确映射 |
 
-## 2.5 `subagents`（session 级）是什么
+### 2.5 `subagents`（session 级）是什么
 
 **一句话**：把 Claude Code 的**子 agent**（Task/Agent 工具派生的子代理）提升为**子 ACP 会话**——
 宿主不再只看到「父会话里一个 tool_call」，而是能收到 `subagent_spawned`（带 `subagentSessionId`、名称、任务、prompt）
@@ -194,7 +192,7 @@
   这是**纯前端分组**；session 级 subagents 是**协议级子会话**，能做前者做不到的事（子会话级取消/独立生命周期）。
 - **结论**：**中价值**——如果希望「子 agent 可单独中止 / 有独立记录流」，值得接；否则现有折叠已够用。
 
-### 本插件怎么接的（2026-10-16）
+#### 本插件怎么接的（2026-10-16）
 
 - 在 `initialize` 的 `clientCapabilities` 声明 `subagents: {}`。适配器据此走 **rfd 形态**，发
   SDK 已类型化的 **`subagent_update`**（`sessionId`=子、`title`/`description`/`capabilities`(含
@@ -206,7 +204,7 @@
 - **易踩**：适配器另有一个更老的 `subagent_spawned` / `subagent_state_update` 形态（它自带的临时类型）；
   客户端声明 `subagents` 后走的是 `subagent_update`，**两者别混**。
 
-## 2.6 `mcpCapabilities` / `document/did*`（补充说明）
+### 2.6 `mcpCapabilities` / `document/did*`（补充说明）
 
 - **`mcpCapabilities`（http/sse）**：`session/new` 的请求可带 `mcpServers`，让用户为某会话挂 MCP server。
   现在插件没暴露入口（agent 侧用 Claude Code 自己的 MCP 配置）。要「客户端管 MCP」才有价值。
@@ -215,7 +213,7 @@
 
 ---
 
-# 第三部分 · codex-acp 对照（2026-12-23，`zouv/codex-acp` fork，上游 `@agentclientprotocol/codex-acp` 2.17.0）
+## 3. codex-acp 对照（2026-12-23，`zouv/codex-acp` fork，上游 `@agentclientprotocol/codex-acp` 2.17.0）
 
 > 旧包 `@zed-industries/codex-acp` 已于 2026-07 归档，npm 标 deprecated、冻结在 0.16.0；新包基于 Codex App Server。
 > 默认配置使用 `github:zouv/codex-acp#main`：该 fork 的 `main` 跟踪上游，只有上游尚未支持/修复的适配器侧改动才留在 fork（当前为 `_meta.extraModels` 与 `prepare`）。

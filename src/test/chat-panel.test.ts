@@ -13,7 +13,7 @@
 // **为什么不测 DOM**：这一层不需要。上面三类问题全都能在协议流上判定，而这样测试不依赖
 // webview、跑得快、也不会因为布局细节而脆。**布局类问题**（空白条、条目被压扁、diff 被
 // 折叠、按钮化后外观错位）需要另一层"真 webview + 客户端回传 DOM dump"的测试——
-// 那层没写，所以那类问题仍然只能人工验收（见 docs/03-验收清单.md）。
+// 那层没写，所以那类问题仍然只能人工验收（见 docs/03-acceptance-checklist.md）。
 //
 // **夹具从哪来**：`scripts/capture-acp-replay.mjs` 用真实 agent 抓的。
 // 协议形状变了才需要重抓；抓包脚本的用法写在该文件头。
@@ -2273,7 +2273,7 @@ suite('chat panel: history picker directory filter', () => {
   // · the reply the host builds, where EVERY row must carry a `dirKey` (a row
   // without one silently disappears from any filtered list).
   // The client half (chip, menu, placement, Escape layering) is layout/interaction:
-  // it is verified by hand, see dev-workflow.md's split.
+  // it is verified by hand, see 04-dev-workflow.md's split.
 
   test('directory identity folds case on Windows/macOS, not on Linux', () => {
     assert.strictEqual(directoryKey('D:\\work\\repo\\', 'win32'), 'd:/work/repo');

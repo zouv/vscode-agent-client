@@ -26,3 +26,5 @@ tsconfig.json
 vitest.config.mts
 eslint.config.mjs
 dist/extension.js.map
+README.md
+CHANGELOG.md

@@ -16,6 +16,8 @@
 
 </div>
 
+[English](README.en.md) | 中文
+
 ---
 
 VAC（VS Code Agent Client）是一个 [ACP（Agent Client Protocol）](https://agentclientprotocol.com/) 客户端：它把你已经配好的 agent CLI（Claude Code、Codex CLI…）**拉成子进程**，通过 stdio 上的 JSON-RPC 与 agent 通信，再把会话渲染进 VS Code 的侧边栏与编辑区 —— 流式输出、工具调用、diff、权限卡片、表单、多会话标签页、子代理视图与用量统计面板。
@@ -256,7 +258,7 @@ agent 支持 `session/list` 时以 agent 为准；否则用本机缓存，而缓
 删掉 `<globalStorage>/usage-index.json` 再刷新 Dashboard。单条会话可在 Agents 树里右键 **Delete Session** 删除（真删除：agent 侧与本地缓存一并清掉）。
 
 **行为不对，怎么自查？**
-先确认窗口跑的是当前构建：`VAC` 通道第一行与聊天面板客户端日志里都有构建指纹（版本 · git sha · 打包时间 · bundle 哈希），两处哈希一致才算命中；然后读 `~/.vac/vac.log`。更多排查手法见 [`docs/02-使用说明.md`](docs/02-使用说明.md) 与 [`docs/pitfalls.md`](docs/pitfalls.md)。
+先确认窗口跑的是当前构建：`VAC` 通道第一行与聊天面板客户端日志里都有构建指纹（版本 · git sha · 打包时间 · bundle 哈希），两处哈希一致才算命中；然后读 `~/.vac/vac.log`。更多排查手法见 [`docs/02-usage.md`](docs/02-usage.md) 与 [`docs/05-pitfalls.md`](docs/05-pitfalls.md)。
 
 ## 路线图
 
@@ -278,11 +280,11 @@ npm install
 npm run dev:host      # 编译 + 打开 Extension Development Host
 ```
 
-宿主窗口里打开活动栏的 **VAC** 图标即可看到三个视图；改完代码按 `Ctrl+R` 重载生效。开发 / 测试 / 打包要求 **Node.js ≥ 22.13**（扩展宿主运行时使用 VS Code 自带的 Node；终端用户侧默认 agent 的外部 Node 要求见[前置条件](#1-前置条件)）。完整开发流程见 [`docs/dev-workflow.md`](docs/dev-workflow.md)。
+宿主窗口里打开活动栏的 **VAC** 图标即可看到三个视图；改完代码按 `Ctrl+R` 重载生效。开发 / 测试 / 打包要求 **Node.js ≥ 22.13**（扩展宿主运行时使用 VS Code 自带的 Node；终端用户侧默认 agent 的外部 Node 要求见[前置条件](#1-前置条件)）。完整开发流程见 [`docs/04-dev-workflow.md`](docs/04-dev-workflow.md)。
 
 ### 技术栈
 
-TypeScript + VS Code Extension API，作为 ACP 客户端用 [`@agentclientprotocol/sdk`](https://www.npmjs.com/package/@agentclientprotocol/sdk) 走 stdio 上的 JSON-RPC；esbuild 打包成单文件 `dist/extension.js`。测试分两层：vitest 跑纯逻辑，`@vscode/test-electron` + Mocha API 跑真实 Extension Host。选型理由与组件分工见 [`docs/01-技术栈说明.md`](docs/01-技术栈说明.md)。
+TypeScript + VS Code Extension API，作为 ACP 客户端用 [`@agentclientprotocol/sdk`](https://www.npmjs.com/package/@agentclientprotocol/sdk) 走 stdio 上的 JSON-RPC；esbuild 打包成单文件 `dist/extension.js`。测试分两层：vitest 跑纯逻辑，`@vscode/test-electron` + Mocha API 跑真实 Extension Host。选型理由与组件分工见 [`docs/01-tech-stack.md`](docs/01-tech-stack.md)。
 
 ### 常用脚本
 
@@ -301,6 +303,8 @@ sh check-docs.sh       # 文档体系机械体检
 ```
 
 改了纯逻辑模块（`core/SessionStore`、`core/cwd`、`agents/`、`utils/TailBuffer`、`dashboard/usage/`）跑 `npm run test:unit`；改了激活、命令、设置或面板协议跑 `npm test`。
+
+双语文档：开发时维护中文 `README.md` / `CHANGELOG.md`，触发 `/release` 时由发布流程自动翻译并更新 `README.en.md` / `CHANGELOG.en.md`；`npm run vsix` 校验英文文档后只把英文文档打进 `.vsix`（详见 [`docs/02-usage.md`](docs/02-usage.md) §6）。
 
 ### 项目结构
 
