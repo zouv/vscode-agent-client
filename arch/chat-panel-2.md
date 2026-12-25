@@ -50,7 +50,7 @@
 
 ### 5.58 右侧栏三模式：Outline / Details / Files（2026-11-09；2026-12-22 扩展 Files / Details 列表 / 模式菜单）
 
-右栏 `#outlineSidebar` 有三种内容模式：Outline（Messages/Cards 大纲）、Details（卡片检视与 Pin 列表）、Files（当前所选目录的懒加载文件树）。旧的 `[Outline][Details]` 分段 tab 与 Outline 的 Pin to right side / dropdown 形态已移除；所有模式统一为右侧常驻栏，由按会话记录的开/关状态驱动（点击标题栏按钮开关，右键菜单切换模式）。模式由标题栏功能按钮 `#outlineBtn` 控制——按钮显示当前模式图标并带贴近图标的右下角三角标记，右键弹菜单并提供带图标的 Outline / Details / Files 三项，选中后按钮图标同步切换；栏头只保留模式标题与 ✕ 关栏；**2026-12-25**：Details 面板内部不再重复渲染 `.detail-pane-head`（标题 / 当前类型徽标那一行已删除，类型信息留在每张卡片的卡头）。
+右栏 `#outlineSidebar` 有三种内容模式：Outline（Messages/Cards 大纲）、Details（卡片检视与 Pin 列表）、Files（当前所选目录的懒加载文件树）。旧的 `[Outline][Details]` 分段 tab 与 Outline 的 Pin to right side / dropdown 形态已移除；所有模式统一为右侧常驻栏，由按会话记录的开/关状态驱动（点击标题栏按钮开关，右键菜单切换模式）。模式由标题栏功能按钮 `#outlineBtn` 控制——按钮显示当前模式图标并带贴近图标的右下角三角标记，右键弹菜单并提供带图标的 Outline / Details / Files 三项（Files 项带 `F7` 快捷键备注），选中后按钮图标同步切换；`F7`（`NS.outline.toggleFiles`）在 Files 未显示时打开并切到 Files、在 Files 显示中时关闭右栏；栏头只保留模式标题与 ✕ 关栏；**2026-12-25**：Details 面板内部不再重复渲染 `.detail-pane-head`（标题 / 当前类型徽标那一行已删除，类型信息留在每张卡片的卡头）。
 
 | 关注点 | 规则 |
 |---|---|

@@ -11,11 +11,18 @@
 
 ---
 
-## [未发布]
+## [1.26.0] - 2026-12-25
+
+### 新增
+- **消息面板 `F7` 开关右侧栏 Files**：`F7` 在 Files 未显示时打开右栏并切到 Files 模式，Files 显示中时关闭右栏；右侧栏功能按钮右键菜单的 Files 项同步显示 `F7` 快捷键备注。
 
 ### 变更
+- **命令面板选中 `/side` 直接打开 Side Chat**：选中的 `/side` 不再写入输入框再等第二次回车，而是立即打开 Side Chat 面板；由 `/` 按钮打开时保留原草稿，直接输入斜杠时清掉命令 token；`/side abc` 仍按普通消息发送。
 - **docs/ 文档命名与格式统一**：`docs/` 统一为 `NN-kebab-case` 英文文件名（两位序号 + 全小写 ASCII kebab-case，`00-outline.md` 固定为大纲，序号从 00 连续递增），所有文档统一为「唯一 H1 + `> **这是什么**` / `> **配套**` 引言 + `---` 分节」模板；`sh check-docs.sh` 新增 docs 命名、索引登记、H1 唯一性、引言与 LF 校验，并同步更新 `doc-record` / `doc-audit` 规则。
 - **VSIX 改为只打包英文文档**：开发时仍以中文 `README.md` / `CHANGELOG.md` 为主；触发 `/release` 时发布流程会自动翻译并更新 `README.en.md` / `CHANGELOG.en.md`，`npm run vsix` 校验后只把英文文档（映射为扩展的 `README.md` / `CHANGELOG.md`）打进 `.vsix`，中文根文档不再随包分发。
+
+### 修复
+- **关闭 Side Chat 后出现 `Webview is disposed` 报错**：用户关闭 Side Chat 编辑器标签触发外部 dispose 时，清理流程会先释放 Side 的 per-session UI 偏好并向已销毁的 Side webview 发消息，同步抛错导致 `detachSurface` 与后续 Side 会话删除被跳过，之后所有面板广播都会再次撞上已销毁的 webview。现在先 detach surface / 清理面板再释放偏好与删除会话；`ChatPanelHost.send` 也捕获 `postMessage` 的同步销毁异常，只记日志不再中断宿主事件处理。
 
 ---
 

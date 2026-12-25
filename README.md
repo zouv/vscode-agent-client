@@ -56,7 +56,7 @@ VAC（VS Code Agent Client）是一个 [ACP（Agent Client Protocol）](https://
 **聊天与交互**
 
 - **双聊天面并存**：侧边栏 Chat 视图与编辑区标签页共享同一份记录，关掉再打开不丢内容，两个面各记各的焦点会话。
-- **Side Chat**：在主会话输入 `/side`，或选中消息后右键 **Side Chat with Selection**，从主会话当前上下文 fork 临时旁路会话；支持多个同源 / 跨源 Side 标签，工具栏状态与主会话隔离。Side 不是只读沙箱，工具 / 文件 / 终端仍有真实副作用；关闭后不恢复，并尽力删除远端会话。
+- **Side Chat**：在主会话输入 `/side`（或从 `/` 命令面板选择 `/side` 直接打开），也可选中消息后右键 **Side Chat with Selection**，从主会话当前上下文 fork 临时旁路会话；支持多个同源 / 跨源 Side 标签，工具栏状态与主会话隔离。Side 不是只读沙箱，工具 / 文件 / 终端仍有真实副作用；关闭后不恢复，并尽力删除远端会话。
 - **工具调用渲染**：diff、文件读取、终端输出、嵌套子任务调用、图片，都在记录里按类型渲染；记录区支持搜索（`Ctrl/Cmd+F`）。
 - **权限与表单**：ACP 的权限请求与表单（如 Claude Code 的 AskUserQuestion）渲染成会话内的卡片 / 抽屉；面板不可见时自动回退到 VS Code 弹框。带预览的选项会就地展开示意内容。
 - **轮次中补发**：agent 声明支持 steering 时，轮次进行中再发一条消息会追加进当前轮次，而不是排成新一轮。
@@ -194,7 +194,7 @@ code --install-extension zouv.vscode-agent-client
 | `Alt+I` | 在输入框与消息面板之间切换焦点 |
 | `Alt+P` / `Alt+N` | 上一条 / 下一条会话 |
 | `Alt+W` / `Alt+T` | 关闭当前会话 / 重新打开最近关闭的会话 |
-| `F2` / `F3` / `F4` | 重命名会话 / 会话历史 / 目录地址栏 |
+| `F2` / `F3` / `F4` / `F7` | 重命名会话 / 会话历史 / 目录地址栏 / 右侧栏 Files |
 | `Ctrl/Cmd+F` | 搜索当前会话记录 |
 
 <details>

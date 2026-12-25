@@ -59,6 +59,7 @@ class HostStub {
   active: string | null = null;
   failAttach = false;
   failActivate = false;
+  failReleaseBeforeDetach = false;
 
   setSideChatOpener(opener: SideChatOpener | null): void { this.opener = opener; }
   activeSideSessionId(): string | null { return this.active; }
@@ -73,7 +74,12 @@ class HostStub {
     this.quotes.push({ sessionId, text });
     this.timeline.push(`quote:${sessionId}:${text}`);
   }
-  releaseSideSession(sessionId: string): void { this.released.push(sessionId); }
+  releaseSideSession(sessionId: string): void {
+    if (this.failReleaseBeforeDetach && !this.detached.includes('side')) {
+      throw new Error('Webview is disposed');
+    }
+    this.released.push(sessionId);
+  }
   attachSurface(_surface: ChatSurface, context: PanelContext): void {
     if (this.failAttach) { throw new Error('attach failed'); }
     this.attached.push(context);
@@ -373,6 +379,18 @@ suite('Side Chat panel lifecycle', () => {
     assert.deepStrictEqual(manager.deleted, ['side-1', 'side-2', 'side-3']);
     assert.deepStrictEqual(host.released, ['side-1', 'side-2', 'side-3']);
     assert.strictEqual(host.opener, null);
+  });
+
+  test('external panel dispose detaches the surface before releasing side UI prefs', async () => {
+    const { manager, host, created, panel } = setup();
+    host.failReleaseBeforeDetach = true;
+    await panel.open('main-1');
+
+    created[0].dispose();
+    await waitFor(() => manager.deleted.length === 1, 'panel-dispose cleanup');
+    assert.deepStrictEqual(host.detached, ['side']);
+    assert.deepStrictEqual(host.released, ['side-1']);
+    assert.strictEqual(panel.isOpen, false);
   });
 
   test('dispose during an in-flight fork deletes the late session without creating a panel', async () => {

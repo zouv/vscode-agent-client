@@ -3606,7 +3606,9 @@ export function styles(): string {
     background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border));
   }
   .ctx-item.has-sub { display: flex; align-items: center; gap: 8px; }
+  .ctx-item.has-shortcut { display: flex; align-items: center; }
   .ctx-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctx-item-shortcut { flex: 0 0 auto; margin-left: 12px; opacity: 0.7; font-size: 0.85em; }
   .ctx-sub-caret { flex: 0 0 auto; opacity: 0.7; font-size: 0.8em; }
   .ctx-swatch {
     display: inline-block; vertical-align: -2px; margin-right: 6px;

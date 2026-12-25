@@ -8281,3 +8281,15 @@ suite('chat panel: Rewind to a user message', () => {
     assert.ok(errored());
   });
 });
+
+suite('chat panel: disposed webview guard', () => {
+  test('a synchronous postMessage disposal error is logged instead of thrown', () => {
+    const harness = makeHarness('s-1');
+    (harness.surface.webview as unknown as { postMessage: () => never }).postMessage = () => {
+      throw new Error('Webview is disposed');
+    };
+    assert.doesNotThrow(() => {
+      harness.host.onFocusChanged({ agentName: harness.agentName, sessionId: 's-1' });
+    });
+  });
+});

@@ -188,11 +188,14 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
     const successor = active && doomed.has(active)
       ? this.successor(before, Array.from(doomed), active)
       : null;
-    this.removeMembers(Array.from(doomed));
-    if (this.sideSessionIds.length === 0) {
+    const remaining = before.filter(id => !doomed.has(id));
+    if (remaining.length === 0) {
+      // Detach before removeMembers: releasing UI prefs posts to SurfaceKey 'side'.
       await this.closePanel(disposePanel);
-    } else if (successor) {
-      this.activate(successor);
+      this.removeMembers(Array.from(doomed));
+    } else {
+      this.removeMembers(Array.from(doomed));
+      if (successor) { this.activate(successor); }
     }
     await Promise.all(Array.from(doomed, id => this.deleteSide(id)));
   }
@@ -222,8 +225,10 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
 
   private async closeAll(disposePanel = true): Promise<void> {
     const sessionIds = this.sideSessionIds.slice();
-    this.removeMembers(sessionIds);
+    // The panel may already be disposed (user closed the editor tab): detach first so
+    // releasing side UI prefs never posts to a disposed webview.
     await this.closePanel(disposePanel);
+    this.removeMembers(sessionIds);
     await Promise.all(sessionIds.map(id => this.deleteSide(id)));
   }
 
@@ -243,9 +248,9 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
     this.panel = null;
     this.pendingQuotes.clear();
     this.ready = false;
+    this.host.detachSurface('side');
     for (const listener of listeners) { listener.dispose(); }
     if (disposePanel) { panel?.dispose(); }
-    this.host.detachSurface('side');
   }
 
   private async rollbackSide(sessionId: string): Promise<void> {

@@ -11,11 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ---
 
-## [Unreleased]
+## [1.26.0] - 2026-12-25
+
+### Added
+- **F7 toggles the right sidebar Files view from the message panel**: F7 opens the right sidebar in Files mode when Files is not showing, and closes the sidebar when Files is showing; the Files item in the sidebar button's context menu now shows the F7 shortcut hint.
 
 ### Changed
+- **Picking `/side` from the command menu opens Side Chat directly**: selecting `/side` no longer inserts it into the input and waits for a second Enter; it opens the Side Chat panel immediately. Opening from the `/` button preserves the existing draft, and typing a slash clears only the command token; `/side abc` is still sent as a normal prompt.
 - **Unified `docs/` naming and format**: `docs/` filenames now follow `NN-kebab-case` (two-digit prefix + all-lowercase ASCII kebab-case; `00-outline.md` is the fixed outline, numbered sequentially from 00), and every doc follows the template "single H1 + `> **这是什么**` / `> **配套**` intro + `---` sectioning"; `sh check-docs.sh` now checks docs naming, index registration, single-H1, intro, and LF, with `doc-record` / `doc-audit` rules updated accordingly.
 - **VSIX now ships English documentation**: Development continues to use the Chinese `README.md` / `CHANGELOG.md`; the `/release` workflow automatically translates and updates `README.en.md` / `CHANGELOG.en.md`, and `npm run vsix` validates them before packaging only the English docs (mapped to the extension's `README.md` / `CHANGELOG.md`) into the `.vsix`. Chinese root docs are no longer shipped in the package.
+
+### Fixed
+- **`Webview is disposed` error after closing Side Chat**: when the Side Chat editor tab was closed externally, cleanup released Side per-session UI prefs and posted to the already-disposed Side webview; the synchronous throw skipped `detachSurface` and Side session deletion, so later panel broadcasts kept hitting the disposed webview. Cleanup now detaches the surface and clears the panel before releasing prefs and deleting sessions; `ChatPanelHost.send` also catches synchronous `postMessage` disposal errors and logs them instead of aborting host event handlers.
 
 ---
 

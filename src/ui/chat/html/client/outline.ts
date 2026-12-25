@@ -489,6 +489,12 @@ export const outlineClient = `
 
   function toggle() { if (isOpen) { hide(); } else { show(); } }
 
+  /** F7 / rail menu: close Files when it is showing, otherwise open the rail in Files mode. */
+  function toggleFiles() {
+    if (isOpen && pane === 'files') { hide(); return; }
+    setPane('files');
+  }
+
   function maxWidth(owner) {
     if (!messageArea || !messageArea.clientWidth) { return 9999; }
     var half = Math.max(MIN_WIDTH, Math.floor(messageArea.clientWidth * MAX_WIDTH_RATIO));
@@ -574,14 +580,16 @@ export const outlineClient = `
     var items = [];
     for (var i = 0; i < modes.length; i++) {
       (function (modeName) {
-        items.push({
+        var item = {
           label: PANE_LABEL[modeName],
           icon: PANE_ICON[modeName],
           run: function () {
             setPane(modeName);
             if (!isOpen) { show(); }
           }
-        });
+        };
+        if (modeName === 'files') { item.shortcut = 'F7'; }
+        items.push(item);
       })(modes[i]);
     }
     return items;
@@ -956,6 +964,7 @@ export const outlineClient = `
   NS.outline = {
     init: init,
     toggle: toggle,
+    toggleFiles: toggleFiles,
     open: show,
     close: close,
     isOpen: function () { return isOpen; },

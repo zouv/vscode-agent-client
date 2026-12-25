@@ -7,11 +7,13 @@
 ## 状态快照
 
 - **最近更新**：2026-12-25
-- **整体状态**：**v1.25.3 已发布**（2026-12-25；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.3`）。本版修复工具卡点击 IN 区域灰屏（移除 content-visibility 渲染窗口）、浮层长文本/拖选误关闭、Details 重复标题栏并加卡头折叠与滚动门控，统一界面命名与文案；待真机验收。
+- **整体状态**：**v1.26.0 已发布**（2026-12-25；扩展 ID `zouv.vscode-agent-client`，Release `v1.26.0`）。本版新增 `F7` 开关 Files、`/side` 菜单直开 Side Chat，修关闭 Side 的 `Webview is disposed`；docs 命名统一、VSIX 仅英文；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-25）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **947 passing**，此前）；`sh check-docs.sh` ✅、`node scripts/check-docs-en.mjs` ✅、`npm run vsix` ✅（VSIX 只含英文 README/CHANGELOG）。
+- **最后验证状态**（2026-12-25）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **954 passing**）；`sh check-docs.sh` ✅、`node scripts/check-docs-en.mjs` ✅、`npm run vsix` ✅（VSIX 只含英文 README/CHANGELOG）。
 
 ## 当前任务（In Progress）
+
+- **2026-12-25 F7 / `/side` / Side 关闭修复（已随 1.26.0 发布，待真机验收）**：F7 → `outline.toggleFiles`；`/side` 直发 `openSide`（`/side abc` 普通消息）；关闭先 detach；954 passing。
 
 - **2026-12-24 草稿页切换 Agent 自动准备（实现与自动验证完成，待真机验收）**：`AgentConfig.migrateAgentSettings` 激活时静默改写旧适配器配置（不再弹窗），`getAgentConfigs` 读取时同步归一化；`ChatPanelHost.handleListDraftOptions` 发 `draftOptions`（带 `agentLabel`/`agentConnected`）并调用 `prepareDraftAgent`（`autoConnectOnOpen` 开启时自动跑固定适配器检查/安装 + `ensureConnected`，不聚焦会话/不建空会话）；`connection` 消息带 `agentName`，客户端按当前草稿过滤并更新状态卡标签/连接态；`AgentConnector` 在握手失败时把最后 stderr 并入错误。验收：旧 `~/.codex` 配置下切到 Codex 自动迁移+安装固定版并连接；状态卡显示 “Codex CLI”；失败时显示 stderr 原因。测试 938 passing。
 

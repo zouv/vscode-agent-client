@@ -3639,9 +3639,10 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
     assert.ok(h.railButton.querySelector('.rail-menu-mark'), 'bottom-right corner marks the right-click menu');
     const menuTarget = new StubNode('button');
     menuTarget.setAttribute('data-rail-menu', '');
-    const items = h.NS.contextMenu.itemsFor(menuTarget) as Array<{ label: string; icon: string; run: () => void }>;
+    const items = h.NS.contextMenu.itemsFor(menuTarget) as Array<{ label: string; icon: string; shortcut?: string; run: () => void }>;
     assert.deepStrictEqual(items.map(i => i.label), ['Outline', 'Details', 'Files']);
     assert.deepStrictEqual(items.map(i => i.icon), ['outline', 'details', 'files']);
+    assert.deepStrictEqual(items.map(i => i.shortcut), [undefined, undefined, 'F7']);
 
     items[2].run();
     assert.strictEqual(h.NS.outline.pane(), 'files');
@@ -3724,6 +3725,30 @@ suite('chat client logic: details pane in the right rail (stub DOM)', () => {
       'revealFileInOS on the file opens its containing folder');
     items[3].run();
     assert.deepStrictEqual(copied, ['/work/proj/src/main.ts']);
+  });
+
+  test('F7 toggleFiles opens Files, switches from another pane, and closes when Files is showing', () => {
+    const h = setup();
+    h.NS.tabs.currentCwd = () => '/work/proj';
+    const posted: Array<Record<string, unknown>> = [];
+    h.NS.bridge.post = (m: Record<string, unknown>) => { posted.push(m); };
+    assert.strictEqual(h.NS.outline.isOpen(), false);
+
+    h.NS.outline.toggleFiles();
+    assert.strictEqual(h.NS.outline.isOpen(), true);
+    assert.strictEqual(h.NS.outline.pane(), 'files');
+    assert.strictEqual(h.files.hidden, false);
+    assert.ok(posted.some(m => m.type === 'listFiles' && m.path === '/work/proj'));
+
+    h.NS.outline.toggleFiles();
+    assert.strictEqual(h.NS.outline.isOpen(), false);
+    assert.strictEqual(h.sidebar.hidden, true);
+
+    h.NS.outline.setPane('details');
+    assert.strictEqual(h.NS.outline.pane(), 'details');
+    h.NS.outline.toggleFiles();
+    assert.strictEqual(h.NS.outline.isOpen(), true);
+    assert.strictEqual(h.NS.outline.pane(), 'files');
   });
 
   test('Open in Details from Files mode switches the rail to Details', () => {
@@ -4541,6 +4566,47 @@ suite('chat client logic: composer input bar (stub DOM)', () => {
       }]);
       assert.strictEqual(input.value, '');
     }
+  });
+
+  test('picking /side from the command list opens Side Chat immediately', () => {
+    const { NS, input, slashPopup, sent } = composerBar();
+    NS.composer.setFocus(session('s-1'), { availableCommands: [], configOptions: [], usage: null });
+    input.value = '/side';
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatch('input', {});
+    assert.strictEqual(slashPopup.hidden, false, 'typing /side brings up the command list');
+
+    input.dispatch('keydown', { key: 'Enter', shiftKey: false, preventDefault: () => {} });
+    assert.deepStrictEqual(sent, [{ type: 'openSide', sessionId: 's-1' }]);
+    assert.strictEqual(input.value, '', 'the /side token is not left behind in the input');
+    assert.strictEqual(slashPopup.hidden, true);
+  });
+
+  test('picking /side from the "/" button opens Side Chat without touching the draft', () => {
+    const { NS, input, slashPopup, slashBtn, sent, docListeners } = composerBar();
+    NS.composer.setFocus(session('s-1'), { availableCommands: [], configOptions: [], usage: null });
+    input.value = 'existing draft';
+    input.setSelectionRange(5, 5);
+    dispatchClick(slashBtn, docListeners);
+    assert.strictEqual(slashPopup.hidden, false);
+
+    slashPopup.querySelector('.slash-item')!.dispatch('click', { preventDefault: () => {} });
+    assert.deepStrictEqual(sent, [{ type: 'openSide', sessionId: 's-1' }]);
+    assert.strictEqual(input.value, 'existing draft', 'the draft text is preserved');
+    assert.strictEqual(input.selectionStart, 5, 'the caret stays where it was');
+    assert.strictEqual(slashPopup.hidden, true);
+  });
+
+  test('/side with trailing text stays a normal prompt', () => {
+    const { NS, input, slashPopup, sent } = composerBar();
+    NS.composer.setFocus(session('s-1'), { availableCommands: [], configOptions: [], usage: null });
+    input.value = '/side abc';
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatch('input', {});
+    assert.strictEqual(slashPopup.hidden, true, 'no command list for a slash line with arguments');
+
+    enter(input);
+    assert.deepStrictEqual(sent, [{ type: 'sendPrompt', sessionId: 's-1', text: '/side abc' }]);
   });
 
   test('Side Chat and drafts do not offer the local /side command', () => {
@@ -10045,6 +10111,23 @@ suite('chat client logic: context menu items (stub DOM, )', () => {
     assert.strictEqual(sub.hidden, false, 'hovering a child must not close its own submenu');
   });
 
+  test('the rail menu renders the F7 shortcut hint on Files', () => {
+    const { NS, ctxItems, ctxMenu, docListeners } = withEntry();
+    NS.bridge.post = () => {};
+    const railBtn = new StubNode('button');
+    railBtn.setAttribute('data-rail-menu', '');
+    for (const fn of docListeners.contextmenu ?? []) {
+      fn({ target: railBtn, preventDefault: () => {}, clientX: 20, clientY: 20 });
+    }
+    assert.strictEqual(ctxMenu.hidden, false, 'the context menu opens');
+    const filesItem = ctxItems.childNodes.find(b => b.textContent.includes('Files'))!;
+    assert.ok(filesItem, 'the Files item is rendered');
+    assert.strictEqual(filesItem.querySelector('.ctx-item-shortcut')!.textContent, 'F7');
+    assert.strictEqual(filesItem.getAttribute('aria-keyshortcuts'), 'F7');
+    const outlineItem = ctxItems.childNodes.find(b => b.textContent.includes('Outline'))!;
+    assert.strictEqual(outlineItem.querySelector('.ctx-item-shortcut'), null);
+  });
+
   test('Side tab menus retain only copy and close actions', () => {
     const { NS, doc } = withEntry();
     doc.body.className = 'surface-side';
@@ -11384,31 +11467,36 @@ suite('chat client logic: shortcuts', () => {
     assert.deepStrictEqual(calls, []);
   });
 
-  // [CUSTOM- 固定功能键：F2 重命名当前会话 / F3 开关历史抽屉 / F4 开关目录地址栏。
+  // [CUSTOM- 固定功能键：F2 重命名当前会话 / F3 开关历史抽屉 / F4 开关目录地址栏 / F7 开关右侧栏 Files。
   // 与可配置快捷键不同，F3/F4 在对应抽屉**正开着**时才是"再按一次收起"，所以门控里
   // 不能把 history/cwdMenu 当成"有浮层、不响应"。
-  test('fixed keys dispatch F2/F3/F4 and close the sibling drawer', () => {
+  test('fixed keys dispatch F2/F3/F4/F7 and close the sibling drawer', () => {
     const { NS, calls, dispatch } = setup();
     NS.tabs.renameActive = () => { calls.push('rename'); return true; };
     NS.sessionMenu.toggle = () => { calls.push('history'); };
     NS.sessionMenu.reset = () => { calls.push('history-reset'); };
     NS.directoryMenu.toggle = () => { calls.push('cwd'); };
     NS.directoryMenu.close = () => { calls.push('cwd-close'); };
+    NS.outline.toggleFiles = () => { calls.push('files'); };
 
     const f2 = dispatch('F2', { key: 'F2', altKey: false });
     const f3 = dispatch('F3', { key: 'F3', altKey: false });
     const f4 = dispatch('F4', { key: 'F4', altKey: false });
-    for (const event of [f2, f3, f4]) {
+    const f7 = dispatch('F7', { key: 'F7', altKey: false });
+    for (const event of [f2, f3, f4, f7]) {
       assert.strictEqual(event.defaultPrevented, true, 'the panel owns the key');
       assert.strictEqual(event.stopped, true, 'the workbench must not also act on it');
     }
-    assert.deepStrictEqual(calls, ['rename', 'cwd-close', 'history', 'history-reset', 'cwd']);
+    assert.deepStrictEqual(calls, ['rename', 'cwd-close', 'history', 'history-reset', 'cwd', 'files']);
 
-    // 带修饰键 / IME 合成中不认；设置面板开着时让位。
+    // 带修饰键 / IME 合成中 / repeat 不认；设置面板开着时让位。
+    assert.strictEqual(dispatch('F7', { key: 'F7', altKey: true }).defaultPrevented, false);
+    assert.strictEqual(dispatch('F7', { key: 'F7', altKey: false, repeat: true }).defaultPrevented, true);
     assert.strictEqual(dispatch('F2', { key: 'F2', altKey: true }).defaultPrevented, false);
     assert.strictEqual(dispatch('F3', { key: 'F3', altKey: false, isComposing: true }).defaultPrevented, false);
     NS.settingsPanel.isOpen = () => true;
     assert.strictEqual(dispatch('F4', { key: 'F4', altKey: false }).defaultPrevented, false);
+    assert.strictEqual(dispatch('F7', { key: 'F7', altKey: false }).defaultPrevented, false);
   });
 });
 

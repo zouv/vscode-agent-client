@@ -638,7 +638,8 @@ export const contextMenuClient = `
       return sep;
     }
     var hasChildren = !!(item.children && item.children.length);
-    var btn = NS.dom.el('button', 'ctx-item' + (hasChildren ? ' has-sub' : ''));
+    var btn = NS.dom.el('button', 'ctx-item' + (hasChildren ? ' has-sub' : '')
+      + (item.shortcut ? ' has-shortcut' : ''));
     btn.type = 'button';
     if (item.swatch) {
       var swatch = NS.dom.el('span', 'ctx-swatch');
@@ -650,6 +651,10 @@ export const contextMenuClient = `
       if (menuIcon) { btn.appendChild(menuIcon); }
     }
     btn.appendChild(NS.dom.el('span', 'ctx-item-label', item.label));
+    if (item.shortcut) {
+      btn.appendChild(NS.dom.el('span', 'ctx-item-shortcut', item.shortcut));
+      if (btn.setAttribute) { btn.setAttribute('aria-keyshortcuts', item.shortcut); }
+    }
     if (hasChildren) {
       btn.appendChild(NS.dom.el('span', 'ctx-sub-caret', '\\u25b8'));
     }

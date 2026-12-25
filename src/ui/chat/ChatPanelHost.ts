@@ -5429,7 +5429,15 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     // Watch the returned promise: a payload that fails structured clone rejects,
     // and a bare `void` would swallow that. Silent send failures are exactly
     // what makes "the UI just shows nothing" impossible to diagnose.
-    const sent = surface.webview.postMessage(message);
+    // Reading surface.webview itself throws "Webview is disposed" once a panel is
+    // gone; never let that abort a host event handler or broadcast.
+    let sent: Thenable<boolean> | undefined;
+    try {
+      sent = surface.webview.postMessage(message);
+    } catch (e) {
+      log(`${LOG_PREFIX}: postMessage failed for "${(message as { type?: string }).type}" on "${surface.key}": ${String(e)}`);
+      return;
+    }
     void sent?.then(undefined, (e: unknown) => {
       log(`${LOG_PREFIX}: postMessage failed for "${(message as { type?: string }).type}" on "${surface.key}": ${String(e)}`);
     });

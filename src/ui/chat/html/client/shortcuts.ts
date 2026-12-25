@@ -113,7 +113,7 @@ export const shortcutsClient = `
   }
 
   /**
-   * [CUSTOM- 固定功能键：F2 重命名会话 / F3 会话历史 / F4 目录地址栏。
+   * [CUSTOM- 固定功能键：F2 重命名会话 / F3 会话历史 / F4 目录地址栏 / F7 右侧栏 Files。
    * 它们是无修饰的属性键，不进可配置快捷键表（设置录制器只收带修饰的组合）。
    */
   function fixedAction(event) {
@@ -123,6 +123,7 @@ export const shortcutsClient = `
     if (event.key === 'F2') { return 'renameSession'; }
     if (event.key === 'F3') { return 'toggleHistory'; }
     if (event.key === 'F4') { return 'toggleCwd'; }
+    if (event.key === 'F7') { return 'toggleFiles'; }
     return null;
   }
 
@@ -140,7 +141,9 @@ export const shortcutsClient = `
     }
     var target = event.target;
     if (target && target.closest) {
-      if (target.closest('#elicDrawer, #permDrawer, #settingsPanel, #outline, #outlineSidebar')) { return true; }
+      if (target.closest('#elicDrawer, #permDrawer, #settingsPanel, #outline')) { return true; }
+      // F7 toggles the Files rail itself, so it must still respond while focus is inside it.
+      if (action !== 'toggleFiles' && target.closest('#outlineSidebar')) { return true; }
       // F2 在别处的输入框里不抢键（输入卡本身除外 —— 那是最常见的位置）。
       if (action === 'renameSession'
           && target.closest('input, textarea, select, [contenteditable]')
@@ -186,6 +189,9 @@ export const shortcutsClient = `
     else if (action === 'toggleCwd') {
       if (NS.sessionMenu && NS.sessionMenu.reset) { NS.sessionMenu.reset(); }
       if (NS.directoryMenu && NS.directoryMenu.toggle) { NS.directoryMenu.toggle(); }
+    }
+    else if (action === 'toggleFiles' && NS.outline && NS.outline.toggleFiles) {
+      NS.outline.toggleFiles();
     }
     // 还原上一个关闭的会话：宿主持有撤销栈（关会话的地方只有它），这里只需发一个面板级请求。
     else if (action === 'restoreClosed' && NS.bridge && NS.bridge.post) { NS.bridge.post({ type: 'restoreLastClosed' }); }

@@ -400,17 +400,21 @@ export const composerClient = `
     }
   }
 
+  function openSideFromInput(clearInput) {
+    NS.bridge.post({ type: 'openSide', sessionId: state.sessionId });
+    if (clearInput) { input.value = ''; }
+    stashDraft();
+    persistDraftsSoon();
+    hideSlash();
+    autoGrow();
+    refreshSendState();
+    refreshSteerHint();
+  }
+
   function send() {
     var text = input.value;
     if (isSideCommand(text)) {
-      NS.bridge.post({ type: 'openSide', sessionId: state.sessionId });
-      input.value = '';
-      stashDraft();
-      persistDraftsSoon();
-      hideSlash();
-      autoGrow();
-      refreshSendState();
-      refreshSteerHint();
+      openSideFromInput(true);
       return;
     }
     // [CUSTOM- 轮次进行中：**能发就发**。
@@ -1055,10 +1059,30 @@ export const composerClient = `
     if (input.setSelectionRange) { input.setSelectionRange(caret, caret); }
   }
 
+  /** [CUSTOM- Drop the in-progress /query token before /side opens its panel. */
+  function removeSlashToken() {
+    var value = input.value;
+    if (value.charAt(0) !== '/') { return; }
+    var lineEnd = value.indexOf('\\n');
+    var firstLine = lineEnd === -1 ? value : value.slice(0, lineEnd);
+    var restLines = lineEnd === -1 ? '' : value.slice(lineEnd);
+    var tokenEnd = commandTokenEnd(firstLine);
+    var tail = firstLine.slice(tokenEnd);
+    var first = tail.charCodeAt(0);
+    if (first === 32 || first === 9) { tail = tail.slice(1); }
+    input.value = tail + restLines;
+    if (input.setSelectionRange) { input.setSelectionRange(0, 0); }
+  }
+
   function acceptSlash() {
     var cmd = state.slashMatches[state.slashIndex];
     if (!cmd) {
       if (!state.slashFromButton) { hideSlash(); }
+      return;
+    }
+    if (cmd.name === 'side') {
+      if (!state.slashFromButton) { removeSlashToken(); }
+      openSideFromInput(false);
       return;
     }
     // [CUSTOM- 只替换第一行的**命令 token**：面板允许在"第一行是 /query、后面还有文字/

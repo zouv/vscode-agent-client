@@ -56,7 +56,7 @@ VAC (VS Code Agent Client) is an [ACP (Agent Client Protocol)](https://agentclie
 **Chat and interaction**
 
 - **Two chat surfaces coexist**: the sidebar Chat view and the editor-area tab share the same transcript; closing and reopening doesn't lose content, and each surface tracks its own focused session.
-- **Side Chat**: type `/side` in the main session input, or select a message and right-click **Side Chat with Selection**, to fork a temporary side session from the main session's current context; multiple same-source / cross-source Side tabs are supported, and toolbar state is isolated from the main session. Side is not a read-only sandbox — tools / files / terminal still have real side effects; it is not restored after closing, and the remote session is deleted on a best-effort basis.
+- **Side Chat**: type `/side` in the main session input (or pick `/side` from the `/` command menu to open directly), or select a message and right-click **Side Chat with Selection**, to fork a temporary side session from the main session's current context; multiple same-source / cross-source Side tabs are supported, and toolbar state is isolated from the main session. Side is not a read-only sandbox — tools / files / terminal still have real side effects; it is not restored after closing, and the remote session is deleted on a best-effort basis.
 - **Tool call rendering**: diffs, file reads, terminal output, nested subtask calls, and images are all rendered by type in the transcript; the transcript area supports search (`Ctrl/Cmd+F`).
 - **Permissions and forms**: ACP permission requests and forms (such as Claude Code's AskUserQuestion) render as in-session cards / drawers; when the panel isn't visible they automatically fall back to VS Code modals. Options with previews expand inline to show the sample content.
 - **Mid-turn steering**: when the agent declares steering support, sending another message during a turn appends it to the current turn instead of queuing a new turn.
@@ -194,7 +194,7 @@ The chat panel also provides a set of customizable keybindings (change / disable
 | `Alt+I` | Toggle focus between the input box and message panel |
 | `Alt+P` / `Alt+N` | Previous / next session |
 | `Alt+W` / `Alt+T` | Close current session / reopen most recently closed session |
-| `F2` / `F3` / `F4` | Rename session / session history / directory address bar |
+| `F2` / `F3` / `F4` / `F7` | Rename session / session history / directory address bar / right sidebar Files |
 | `Ctrl/Cmd+F` | Search the current session transcript |
 
 <details>
