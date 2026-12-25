@@ -6,10 +6,10 @@
 
 ## 状态快照
 
-- **最近更新**：2026-12-24
-- **整体状态**：**v1.25.2 已发布**（2026-12-24；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.2`）。本版修复草稿页切换 Agent 时自动检查/迁移/安装固定适配器并更新状态卡，连接失败附带 stderr 原因；待真机验收。
+- **最近更新**：2026-12-25
+- **整体状态**：**v1.25.3 已发布**（2026-12-25；扩展 ID `zouv.vscode-agent-client`，GitHub Release `v1.25.3`）。本版修复工具卡点击 IN 区域灰屏（移除 content-visibility 渲染窗口）、浮层长文本/拖选误关闭、Details 重复标题栏并加卡头折叠与滚动门控，统一界面命名与文案；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-24）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **938 passing**）；2026-12-24 草稿页切换 Agent 自动准备与静默迁移改动已包含在上一次全量回归中。
+- **最后验证状态**（2026-12-25）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **947 passing**）、`npm run vsix` ✅（`release/vscode-agent-client-1.25.3.vsix`）。
 
 ## 当前任务（In Progress）
 
