@@ -13,6 +13,7 @@ class FakeWebviewPanel {
   readonly webview: vscode.Webview;
   visible = true;
   reveals = 0;
+  revealCalls: Array<{ viewColumn: vscode.ViewColumn | undefined; preserveFocus?: boolean }> = [];
   disposed = false;
   private readonly messageListeners = new Set<(message: unknown) => void>();
   private readonly disposeListeners = new Set<() => void>();
@@ -29,7 +30,10 @@ class FakeWebviewPanel {
     } as unknown as vscode.Webview;
   }
 
-  reveal(): void { this.reveals++; }
+  reveal(viewColumn?: vscode.ViewColumn, preserveFocus?: boolean): void {
+    this.reveals++;
+    this.revealCalls.push({ viewColumn, preserveFocus });
+  }
 
   onDidDispose(listener: () => void): vscode.Disposable {
     this.disposeListeners.add(listener);
@@ -183,7 +187,8 @@ suite('Side Chat panel lifecycle', () => {
   });
 
   function setup(options: {
-    createPanel?: (panel: FakeWebviewPanel) => void;
+    createPanel?: (panel: FakeWebviewPanel, viewColumn: vscode.ViewColumn) => void;
+    editorViewColumn?: () => vscode.ViewColumn | undefined;
   } = {}) {
     const manager = new ManagerStub();
     manager.addMain('main-1');
@@ -191,22 +196,25 @@ suite('Side Chat panel lifecycle', () => {
     const host = new HostStub();
     manager.host = host;
     const created: FakeWebviewPanel[] = [];
+    const createdColumns: vscode.ViewColumn[] = [];
     const panel = new SideChatPanel(
       host as unknown as ChatPanelHost,
       manager as unknown as SessionManager,
       vscode.Uri.file('/tmp/side-chat-test'),
       {
-        createPanel: () => {
+        ...(options.editorViewColumn ? { editorViewColumn: options.editorViewColumn } : {}),
+        createPanel: (_title, viewColumn) => {
           const webviewPanel = new FakeWebviewPanel();
           created.push(webviewPanel);
-          options.createPanel?.(webviewPanel);
+          createdColumns.push(viewColumn);
+          options.createPanel?.(webviewPanel, viewColumn);
           return webviewPanel as unknown as vscode.WebviewPanel;
         },
       },
     );
     panels.push(panel);
     assert.strictEqual(host.opener, panel);
-    return { manager, host, created, panel };
+    return { manager, host, created, createdColumns, panel };
   }
 
   test('a failed fork creates no panel and leaves no temporary session to clean', async () => {
@@ -406,5 +414,43 @@ suite('Side Chat panel lifecycle', () => {
     assert.strictEqual(panel.isOpen, false);
     assert.strictEqual(created.length, 0);
     assert.deepStrictEqual(manager.deleted, ['side-1']);
+  });
+
+  test('an editor opener splits beside the main editor panel and moves an existing Side there', async () => {
+    let editorColumn: vscode.ViewColumn | undefined = vscode.ViewColumn.Two;
+    const { manager, created, createdColumns, panel } = setup({
+      editorViewColumn: () => editorColumn,
+    });
+
+    await panel.open('main-1', undefined, { source: 'editor' });
+    assert.deepStrictEqual(createdColumns, [vscode.ViewColumn.Three]);
+    assert.strictEqual(created.length, 1);
+
+    await panel.open('main-1', undefined, { source: 'editor' });
+    assert.strictEqual(created.length, 1);
+    assert.deepStrictEqual(created[0].revealCalls, [
+      { viewColumn: vscode.ViewColumn.Three, preserveFocus: false },
+    ]);
+
+    editorColumn = undefined;
+    await panel.open('main-1', undefined, { source: 'editor' });
+    assert.deepStrictEqual(created[0].revealCalls.at(-1), {
+      viewColumn: undefined, preserveFocus: false,
+    });
+    assert.strictEqual(manager.forked.length, 3);
+  });
+
+  test('a sidebar opener keeps the default beside placement and reveals in place', async () => {
+    const { created, createdColumns, panel } = setup({
+      editorViewColumn: () => vscode.ViewColumn.Two,
+    });
+
+    await panel.open('main-1', undefined, { source: 'view' });
+    assert.deepStrictEqual(createdColumns, [vscode.ViewColumn.Beside]);
+
+    await panel.open('main-1', undefined, { source: 'view' });
+    assert.deepStrictEqual(created[0].revealCalls, [
+      { viewColumn: undefined, preserveFocus: false },
+    ]);
   });
 });

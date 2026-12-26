@@ -4,12 +4,14 @@ import type { SessionManager } from '../../core/SessionManager';
 import { log, logError } from '../../utils/Logger';
 import type { ChatPanelHost } from './ChatPanelHost';
 import { panelSurface } from './ChatSurface';
-import type { SideChatOpener } from './panelContract';
+import type { SideChatOpener, SideChatOpenOptions } from './panelContract';
 
 export const SIDE_CHAT_VIEW_TYPE = 'vac-side-chat';
 
 interface SideChatPanelOptions {
-  createPanel?: (title: string) => vscode.WebviewPanel;
+  createPanel?: (title: string, viewColumn: vscode.ViewColumn) => vscode.WebviewPanel;
+  /** The main editor chat panel's current column; defined only while it is open. */
+  editorViewColumn?: () => vscode.ViewColumn | undefined;
 }
 
 export class SideChatPanel implements SideChatOpener, vscode.Disposable {
@@ -23,7 +25,8 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
   private readonly closingSessions = new Map<string, Promise<void>>();
   private generation = 0;
   private disposed = false;
-  private readonly createPanel: (title: string) => vscode.WebviewPanel;
+  private readonly createPanel: (title: string, viewColumn: vscode.ViewColumn) => vscode.WebviewPanel;
+  private readonly editorViewColumn?: () => vscode.ViewColumn | undefined;
 
   constructor(
     private readonly host: ChatPanelHost,
@@ -31,10 +34,11 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
     private readonly extensionUri: vscode.Uri,
     options: SideChatPanelOptions = {},
   ) {
-    this.createPanel = options.createPanel ?? (title => vscode.window.createWebviewPanel(
+    this.editorViewColumn = options.editorViewColumn;
+    this.createPanel = options.createPanel ?? ((title, viewColumn) => vscode.window.createWebviewPanel(
       SIDE_CHAT_VIEW_TYPE,
       title,
-      vscode.ViewColumn.Beside,
+      viewColumn,
       {
         enableScripts: true,
         retainContextWhenHidden: true,
@@ -58,28 +62,42 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
     return this.sideSessionIds.slice();
   }
 
-  open(sourceSessionId: string, selectedText?: string): Promise<void> {
-    const run = this.opening.catch(() => undefined).then(() => this.openNow(sourceSessionId, selectedText));
+  open(sourceSessionId: string, selectedText?: string, options?: SideChatOpenOptions): Promise<void> {
+    const targetColumn = this.targetColumn(options?.source);
+    const run = this.opening.catch(() => undefined).then(() =>
+      this.openNow(sourceSessionId, selectedText, targetColumn));
     this.opening = run;
     return run;
   }
 
   activate(
     sessionId: string,
-    options: { reveal?: boolean; preserveFocus?: boolean } = {},
+    options: { reveal?: boolean; preserveFocus?: boolean; viewColumn?: vscode.ViewColumn } = {},
   ): boolean {
     const panel = this.panel;
     if (!panel || !this.has(sessionId) || !this.host.activateSideSession(sessionId)) { return false; }
-    if (options.reveal) { panel.reveal(undefined, options.preserveFocus ?? true); }
+    if (options.reveal) { panel.reveal(options.viewColumn, options.preserveFocus ?? true); }
     this.flushQuotes(sessionId);
     return true;
+  }
+
+  /** The editor surface splits beside its panel; the sidebar has no editor group to split. */
+  private targetColumn(source?: 'view' | 'editor'): vscode.ViewColumn | undefined {
+    if (source !== 'editor') { return undefined; }
+    const column = this.editorViewColumn?.();
+    if (typeof column !== 'number' || column < vscode.ViewColumn.One) { return undefined; }
+    return column < vscode.ViewColumn.Nine ? (column + 1) as vscode.ViewColumn : undefined;
   }
 
   async close(sessionId: string): Promise<void> {
     await this.closeGroup([sessionId], true);
   }
 
-  private async openNow(sourceSessionId: string, selectedText?: string): Promise<void> {
+  private async openNow(
+    sourceSessionId: string,
+    selectedText?: string,
+    targetColumn?: vscode.ViewColumn,
+  ): Promise<void> {
     if (this.closing) { await this.closing; }
     if (this.disposed) { return; }
     this.assertMainSession(sourceSessionId);
@@ -98,7 +116,7 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
     try {
       if (!this.panel) {
         created = true;
-        const panel = this.createPanel('Side Chat');
+        const panel = this.createPanel('Side Chat', targetColumn ?? vscode.ViewColumn.Beside);
         this.panel = panel;
         this.ready = false;
         panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'resources', 'icon.png');
@@ -121,7 +139,9 @@ export class SideChatPanel implements SideChatOpener, vscode.Disposable {
           sessionId: side.sessionId,
         });
         this.flushQuotes(side.sessionId);
-      } else if (!this.activate(side.sessionId, { reveal: true, preserveFocus: false })) {
+      } else if (!this.activate(side.sessionId, {
+        reveal: true, preserveFocus: false, viewColumn: targetColumn,
+      })) {
         throw new Error('Side Chat panel is no longer available.');
       }
       log(`chat-panel: Side Chat opened (${sourceSessionId} -> ${side.sessionId})`);

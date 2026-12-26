@@ -32,6 +32,10 @@ export class ChatEditorPanel implements vscode.Disposable {
     return this.panel?.visible ?? false;
   }
 
+  get viewColumn(): vscode.ViewColumn | undefined {
+    return this.panel?.viewColumn;
+  }
+
   open(): void {
     if (this.panel) {
       this.panel.reveal(undefined, false);

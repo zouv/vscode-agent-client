@@ -54,6 +54,7 @@ export interface SessionSummary {
     parentSessionId: string;
     parentTitle: string | null;
     forkedAt: string;
+    ephemeral?: boolean;
   };
 }
 

@@ -567,13 +567,14 @@ export class SessionManager extends EventEmitter {
    */
   async deleteSession(agentName: string, sessionId: string): Promise<void> {
     const session = this.store.get(sessionId);
+    const ephemeral = session?.ephemeral === true;
     if (session && session.agentName === agentName) {
       await this.closeSession(agentName, sessionId);
     }
 
     const agentId = this.connector.agentIdOf(agentName);
     const conn = agentId ? this.connectionManager.getConnection(agentId) : undefined;
-    if (agentId && conn && this.getCachedCapabilities(agentName)?.delete) {
+    if (!ephemeral && agentId && conn && this.getCachedCapabilities(agentName)?.delete) {
       try {
         await this.connector.enqueue(agentId, () => conn.connection.deleteSession({ sessionId }), { label: 'ACP session/delete' });
         log(`Deleted session ${sessionId} on agent ${agentName}`);
@@ -1328,7 +1329,16 @@ export class SessionManager extends EventEmitter {
   }
 
   async forkSideSession(agentName: string, sourceSessionId: string): Promise<SessionInfo> {
-    const { source, conn, agentId, response } = await this.requestFork(agentName, sourceSessionId);
+    const caps = this.getCachedCapabilities(agentName);
+    if (!caps?.fork) {
+      throw new Error(`Agent "${agentName}" does not support session/fork.`);
+    }
+    if (!caps.ephemeralFork) {
+      throw new Error(`Agent "${agentName}" does not support ephemeral session/fork.`);
+    }
+    const { source, conn, agentId, response } = await this.requestFork(
+      agentName, sourceSessionId, undefined, { ephemeral: true },
+    );
     const side = this.buildSession(conn, agentName, agentId, response.sessionId, source.cwd, response, {
       title: source.title,
       additionalDirectories: source.additionalDirectories,
@@ -1349,6 +1359,7 @@ export class SessionManager extends EventEmitter {
       side.configOptions = source.configOptions.map(option => ({ ...option }));
     }
     side.availableCommands = source.availableCommands.map(command => ({ ...command }));
+    side.ephemeral = true;
     side.sideChat = { parentSessionId: sourceSessionId, forkedAt: side.createdAt };
     this.registerSession(side);
     this.emit('session-created', side.sessionId, agentName, 'side' satisfies SessionOrigin);
@@ -1356,7 +1367,12 @@ export class SessionManager extends EventEmitter {
     return side;
   }
 
-  private async requestFork(agentName: string, sessionId: string, messageId?: string) {
+  private async requestFork(
+    agentName: string,
+    sessionId: string,
+    messageId?: string,
+    opts: { ephemeral?: boolean } = {},
+  ) {
     const source = this.store.get(sessionId);
     if (!source || source.agentName !== agentName || source.sideChat) {
       throw new Error('Fork needs a live main session of the same agent.');
@@ -1366,12 +1382,16 @@ export class SessionManager extends EventEmitter {
       throw new Error(`Agent "${agentName}" does not support session/fork.`);
     }
     const agentId = this.agentIdFor(conn, agentName);
+    const meta = {
+      ...(messageId ? forkPointMeta(messageId) : {}),
+      ...(opts.ephemeral ? { ephemeral: true } : {}),
+    };
     const response = await this.connector.enqueue(agentId, () => conn.connection.unstable_forkSession({
       sessionId,
       cwd: source.cwd,
       // The source's roots were already accepted by this agent, so no capability re-check.
       ...(source.additionalDirectories?.length ? { additionalDirectories: source.additionalDirectories } : {}),
-      ...(messageId ? { _meta: forkPointMeta(messageId) } : {}),
+      ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
     }), { label: 'ACP session/fork' });
     return { source, conn, agentId, response };
   }

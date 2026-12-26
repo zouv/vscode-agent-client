@@ -38,7 +38,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     );
     this.host.setStorageRoot(storageRoot);
     this.editor = new ChatEditorPanel(this.host, sessionManager, extensionUri, () => this.context());
-    this.side = new SideChatPanel(this.host, sessionManager, extensionUri);
+    this.side = new SideChatPanel(this.host, sessionManager, extensionUri, {
+      editorViewColumn: () => this.editor.viewColumn,
+    });
     const syncFocus = () => this.syncFocus();
     sessionManager.on('active-session-changed', syncFocus);
     this.subscriptions.push({ dispose: () => sessionManager.off('active-session-changed', syncFocus) });

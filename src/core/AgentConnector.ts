@@ -40,6 +40,7 @@ function withStderr(error: unknown, stderr: string | undefined): unknown {
 
 export function summarizeCapabilities(caps: AgentCapabilities | undefined | null): AgentCapabilitySummary {
   const sc = (caps as { sessionCapabilities?: Record<string, unknown> } | undefined | null)?.sessionCapabilities;
+  const fork = sc?.fork as { _meta?: Record<string, unknown> } | null | undefined;
   return {
     list: !!sc?.list,
     load: !!(caps as { loadSession?: unknown } | undefined | null)?.loadSession,
@@ -47,6 +48,7 @@ export function summarizeCapabilities(caps: AgentCapabilities | undefined | null
     close: !!sc?.close,
     delete: !!sc?.delete,
     fork: !!sc?.fork,
+    ephemeralFork: !!fork?._meta?.ephemeral,
     additionalDirectories: !!sc?.additionalDirectories,
     logout: !!(caps as { auth?: { logout?: unknown } } | undefined | null)?.auth?.logout,
   };

@@ -44,6 +44,7 @@
 | `session/close` | 关闭会话 | `session.close` | **✅** `SessionManager.closeSession` |
 | `session/delete` | 删除会话 | `session.delete` | **✅** `SessionManager.deleteSession`（2026-10-16 接入） |
 | `session/fork` | 分叉会话（**UNSTABLE**） | `session.fork` | **✅** `SessionManager.forkSession`（2026-10-16 接入；消息右键 "Fork from here"） |
+| `session/fork` + `_meta.ephemeral` | 临时分叉（适配器扩展，不写 agent 转录/不进列表） | `sessionCapabilities.fork._meta.ephemeral` | **✅** 2026-12-25 接入 Side Chat：`forkSideSession` 必须该能力，请求带 `_meta.ephemeral: true`；Claude 适配器 `resume + forkSession + persistSession:false`，Codex 适配器 `thread/fork.ephemeral`（也认 `_meta.codex.ephemeral`）；关闭只 `session/close` |
 | `session/rewind` | 原地回退到会话光标（**UNSTABLE**） | 客户端声明 `session.cursors` + `session.rewind` | **✅** `SessionManager.rewindSession`（2026-12-23 接入；消息右键 "Rewind conversation to here"，保留同一 sessionId） |
 | `_meta["vac/sessionTitle"]` | 会话标题生成覆盖（Codex fork 定制） | Codex fork | **✅** `session/new\|load\|resume` 携带 `{ model?, sourceMaxChars? }`，来自 Settings 的 `vac.sessionTitleModel` / `vac.sessionTitleSourceMaxChars` |
 | `session/prompt` | 发一轮提示词 | 必须 | **✅** `SessionManager.sendPrompt` |
@@ -136,6 +137,7 @@
 | `sessionCapabilities.list/close/resume/new` | 会话生命周期 | **✅** |
 | `sessionCapabilities.delete` | 支持 `session/delete` | **✅** 已接（Agents 树右键 Delete Session） |
 | `sessionCapabilities.fork` | 支持 `session/fork` | **✅** 已接（助手消息右键 Fork from here） |
+| `sessionCapabilities.fork._meta.ephemeral` | 支持 ephemeral fork（不落盘临时会话） | **✅** 2026-12-25 接入 Side Chat；缺失时拒绝创建 Side，不回退持久 fork |
 | `sessionCapabilities.additionalDirectories` | 支持额外根目录 | **✅** 输入框 `+` 菜单 → Workspace directories |
 | `sessionCapabilities.subagents` | **子会话**（把每个子 agent 暴露成子 ACP 会话） | **✅** 已接（卡片 + 取消）；子会话输出内联在父会话，见 §2.5 |
 | `promptCapabilities.image` | 支持图片输入 | **✅** 输入框粘贴/拖图 → ACP `image` 块 |
@@ -156,6 +158,7 @@
 | 表单 `AskUserQuestion`：`_meta._askUserQuestionCustomAnswer` 自由文本 + 选项 `description`/`preview` | **✅** |
 | 工具集 Bash / Read / Write / Edit / Glob / Grep / **Agent（子代理）** + `_meta.claudeCode.toolResponse` | **✅** 渲染 |
 | `_meta.extraModels`（客户端注入自定义模型） | **✅** VAC fork 的定制扩展 |
+| `sessionCapabilities.fork._meta.ephemeral` + `session/fork` `_meta.ephemeral: true` | **✅** VAC fork 的定制扩展：临时 Side 会话（Claude：`resume + forkSession + persistSession:false`；Codex：`thread/fork.ephemeral`） |
 
 ### 2.3 值得补的（汇总）
 

@@ -24,6 +24,8 @@ export interface SessionInfo {
   configOptions: SessionConfigOption[] | null;
   availableCommands: AvailableCommand[];
   title?: string;
+  /** Ephemeral side session: no transcript on the agent, closed only (never deleted). */
+  ephemeral?: boolean;
   sideChat?: {
     parentSessionId: string;
     forkedAt: string;
@@ -37,6 +39,8 @@ export interface AgentCapabilitySummary {
   close: boolean;
   delete: boolean;
   fork: boolean;
+  /** `sessionCapabilities.fork._meta.ephemeral`: ephemeral session/fork. */
+  ephemeralFork: boolean;
   additionalDirectories: boolean;
   /** `logout` (advertised as `agentCapabilities.auth.logout`). */
   logout: boolean;

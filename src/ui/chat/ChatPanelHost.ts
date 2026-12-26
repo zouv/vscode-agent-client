@@ -1158,7 +1158,11 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
           this.reportError(sourceSessionId, new Error('Side Chat is not available.'));
           return;
         }
-        void opener.open(sourceSessionId, typeof selectedText === 'string' ? selectedText : undefined)
+        void opener.open(
+          sourceSessionId,
+          typeof selectedText === 'string' ? selectedText : undefined,
+          { source: from === 'editor' ? 'editor' : 'view' },
+        )
           .catch(e => this.reportError(sourceSessionId, e));
         return;
       }
@@ -4172,6 +4176,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
 
     const connected = this.sessionManager.isAgentConnected(agent);
     const caps = this.sessionManager.getCachedCapabilities(agent);
+    const sideIds = new Set(this.sideChatOpener?.sessionIds() ?? []);
     const local = (): Array<Omit<HistorySessionSummary, 'dirKey'>> => {
       const store = this.sessionManager.getHistoryStore();
       // [CUSTOM- 提供商连接（`<agent>@<providerId>`）上的会话也属于这个 agent 的历史。
@@ -4182,6 +4187,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       // [CUSTOM- Live sessions are no longer hidden — the current
       // session should appear in the picker too (clicking it just re-focuses).
       return entries
+        .filter(e => !sideIds.has(e.sessionId))
         .map(e => ({
           sessionId: e.sessionId,
           title: e.title ?? e.firstPrompt ?? null,
@@ -4198,6 +4204,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
       if (connected && caps?.list) {
         const response = await this.sessionManager.listSessions(agent);
         const fromAgent = response.sessions
+          .filter(s => !sideIds.has(String((s as { sessionId?: unknown }).sessionId ?? '')))
           .map(s => {
             const info = s as { sessionId?: unknown; title?: unknown; cwd?: unknown; updatedAt?: unknown };
             const sessionId = String(info.sessionId ?? '');
@@ -4258,10 +4265,11 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
     try {
       const rows = await readDiskSessions(dir, dirCwd);
       log(`${LOG_PREFIX}: transcript supplement ${rows.length} rows from ${dir}`);
+      const sideIds = new Set(this.sideChatOpener?.sessionIds() ?? []);
       return rows
         // [CUSTOM- Keep live sessions in the list (deduped by the merge);
         // still drop rows without a cwd — they cannot be filtered or reopened.
-        .filter(r => !!r.cwd)
+        .filter(r => !!r.cwd && !sideIds.has(r.sessionId))
         .map(r => ({
           sessionId: r.sessionId,
           title: r.title ?? null,
@@ -7045,6 +7053,7 @@ export class ChatPanelHost implements IChatPanel, PermissionPresenter, Elicitati
             ? this.sessionLabelTitle(parent.sessionId) ?? parent.title ?? parentStored?.title ?? parentStored?.firstPrompt ?? null
             : null,
           forkedAt: session.sideChat.forkedAt,
+          ...(session.ephemeral ? { ephemeral: true } : {}),
         },
       } : {}),
     };

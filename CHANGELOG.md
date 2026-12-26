@@ -11,6 +11,14 @@
 
 ---
 
+## [1.26.1] - 2026-12-26
+
+### 变更
+- **Side Chat 改为真正的临时会话（ephemeral fork）**：`/side` 与选区引用现在要求 agent 声明 `sessionCapabilities.fork._meta.ephemeral`，通过 `_meta.ephemeral: true` 创建不落盘的临时 fork（Claude 适配器 `resume + forkSession + persistSession: false`，Codex 适配器 `thread/fork.ephemeral`）；不写 agent 转录、不进入历史列表，关闭时只发 `session/close` 不再 `session/delete`。不支持该能力的 agent 会明确提示，不回退为持久 fork。固定版适配器已同步更新。
+- **Side Chat 分屏放置按来源面处理**：从编辑区聊天面板打开 Side 时开在主聊天面板相邻的右侧分屏（已有 Side 面板会迁移到该分屏组），从侧边栏打开保持原有 `ViewColumn.Beside` / 原位 reveal 行为；多个 Side 继续在 Side 面板内部 tab 切换。
+
+---
+
 ## [1.26.0] - 2026-12-25
 
 ### 新增

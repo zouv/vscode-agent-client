@@ -37,10 +37,10 @@
 - 同 sessionId 的并发 open/load/resume 共享一次 RPC（`openings`），避免历史重放两次；跨 agent 同 id 明确拒绝。
 - load / resume / 自动恢复与 new 一样按 `additionalDirectories` 能力门控传会话的额外根（`directoriesParam`），fork 原样沿用源会话的额外根；历史缓存不存额外根，从历史打开时需调用方传入。
 - Disconnect / dispose / 关闭 autoReconnect 取消延时和握手，不再启动后台恢复；dispose 不发失败通知。配置变更只提示 Reload Window，不自动重载。
-- Side 与普通 fork 共用 `requestFork` 的 live 主会话、agent 归属和 fork capability 校验，并通过 `connector.enqueue` 在同一连接调用 `unstable_forkSession`。Side 不传 messageId，从打开时末尾派生；不 load/resume/focus/写历史，`SessionInfo.sideChat` 记录源 sessionId 与 forkedAt。
+- Side 与普通 fork 共用 `requestFork` 的 live 主会话、agent 归属和 fork capability 校验，并通过 `connector.enqueue` 在同一连接调用 `unstable_forkSession`。Side 必须由 agent 声明 `sessionCapabilities.fork._meta.ephemeral`；请求携带 `_meta.ephemeral: true`，适配器在其侧使用 ephemeral fork（Claude `resume + forkSession + persistSession:false`；Codex `thread/fork.ephemeral`），不落盘、不进会话列表。Side 不传 messageId，从打开时末尾派生；不 load/resume/focus/写历史，`SessionInfo.ephemeral` 与 `sideChat` 记录源 sessionId 与 forkedAt。
 - `forkSideSession` 注册后立即 emit `session-created(..., 'side')`；`getMainLiveSessions` 与默认 `getSessionIdsForAgent` 排除 Side，ownership、通知和 transcript 活跃集合仍包含它。`SessionStore.focus` 拒绝 Side，后继焦点跳过 Side。
-- SideChatPanel 只在 fork 成功后登记成员并创建/复用单个多标签面板；每次 open 都产生独立 Side，创建/attach/activate 失败只回滚本次新 Side，fork 在途时 dispose 或源已关闭会删除晚到 Side。活动 tab 关闭优先选右邻、否则左邻，最后一个 tab 才销毁面板；源关闭批量清理其子 Side。关闭先移除成员防重入，再 `deleteSession`：待决权限/表单先结算，有在途轮次先 `cancelTurn`，然后 close（能力允许）、best-effort delete 与本地 forget。
-- 不支持 fork 时不创建空 Side；不支持 delete 或厂商删除失败不阻断本地清理，但不能据此承诺厂商磁盘转录或 `session/list` 无残留。
+- SideChatPanel 只在 fork 成功后登记成员并创建/复用单个多标签面板；来自 editor 的 open 按主编辑面板列 +1 打开/迁移面板，来自 sidebar 保持 `ViewColumn.Beside`/原位 reveal。每次 open 都产生独立 Side，创建/attach/activate 失败只回滚本次新 Side，fork 在途时 dispose 或源已关闭会删除晚到 Side。活动 tab 关闭优先选右邻、否则左邻，最后一个 tab 才销毁面板；源关闭批量清理其子 Side。关闭先移除成员防重入，再 `deleteSession`：待决权限/表单先结算，有在途轮次先 `cancelTurn`，然后 close（能力允许）；ephemeral Side 不再调用 `session/delete`，只做本地 forget。
+- 不支持 `fork._meta.ephemeral` 时不创建任何 Side（报错 `does not support ephemeral session/fork`），不回退为持久 fork；历史选择器还会过滤当前 live Side 的 id 作为兜底。
 
 ## 隔离与工具回收（ARCHITECTURE §3.4 的细节）
 

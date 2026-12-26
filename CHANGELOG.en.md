@@ -11,6 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/), 
 
 ---
 
+## [1.26.1] - 2026-12-26
+
+### Changed
+- **Side Chat is now a true temporary session (ephemeral fork)**: `/side` and opening with a selection now require the agent to advertise `sessionCapabilities.fork._meta.ephemeral` and create a non-persisted temporary fork via `_meta.ephemeral: true` (the Claude adapter uses `resume + forkSession + persistSession: false`; the Codex adapter uses `thread/fork.ephemeral`). It writes no agent transcript and does not appear in the history list; closing sends only `session/close` and no longer `session/delete`. Agents without this capability show a clear error instead of falling back to a persistent fork. The pinned adapters were updated accordingly.
+- **Side Chat split placement now follows the opening surface**: opening Side from the editor-area chat panel places it in a new split to the right of the main chat panel (an existing Side panel moves to that split), while opening from the sidebar keeps the previous `ViewColumn.Beside` / in-place reveal behavior; multiple Side chats still switch through tabs inside the Side panel.
+
+---
+
 ## [1.26.0] - 2026-12-25
 
 ### Added

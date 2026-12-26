@@ -6,12 +6,14 @@
 
 ## 状态快照
 
-- **最近更新**：2026-12-25
-- **整体状态**：**v1.26.0 已发布**（2026-12-25；扩展 ID `zouv.vscode-agent-client`，Release `v1.26.0`）。本版新增 `F7` 开关 Files、`/side` 菜单直开 Side Chat，修关闭 Side 的 `Webview is disposed`；docs 命名统一、VSIX 仅英文；待真机验收。
+- **最近更新**：2026-12-26
+- **整体状态**：**v1.26.1 已发布**（2026-12-26；扩展 ID `zouv.vscode-agent-client`，Release `v1.26.1`）。本版 Side Chat 改为 ephemeral fork（不落盘/不进历史，需适配器 `fork._meta.ephemeral`），分屏移到主聊天相邻组；适配器固定版已更新；待真机验收。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2026-12-25）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` ✅（真实宿主 **954 passing**）；`sh check-docs.sh` ✅、`node scripts/check-docs-en.mjs` ✅、`npm run vsix` ✅（VSIX 只含英文 README/CHANGELOG）。
+- **最后验证状态**（2026-12-26）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（520 / 54 文件）、`npm test` 958 passing（1 既有本机剪贴板超时，与本次无关）；`sh check-docs.sh` ✅、`node scripts/check-docs-en.mjs` ✅、`npm run vsix` ✅（1.26.1）。
 
 ## 当前任务（In Progress）
+
+- **2026-12-26 `/side` ephemeral + Split 分屏（已随 1.26.1 发布，待真机验收）**：适配器已推送（claude `34678d4` / codex `4e5ffd7`），侧边栏/编辑区分屏与临时会话语义已交付。
 
 - **2026-12-25 F7 / `/side` / Side 关闭修复（已随 1.26.0 发布，待真机验收）**：F7 → `outline.toggleFiles`；`/side` 直发 `openSide`（`/side abc` 普通消息）；关闭先 detach；954 passing。
 
@@ -29,9 +31,7 @@
   - 测试：`SessionCursors.spec.ts`、`TranscriptStore.spec.ts`、`shortcuts.spec.ts`、`settingsPanel.spec.ts`、`chat-panel.test.ts` 新增用例；验收点见 `docs/03-acceptance-checklist.md` #275–#280。
   - 真机验收：旧缓存下直接连接 Claude / Codex 自动更新到固定版；各做一次中间消息 Rewind（原会话、不 fork、再发不带上文）；首条消息回退旧行为；F 切 Following；设置 Version / Advanced 适配器版本。
 
-- **2026-12-17 Restore 后台加载仍不生效修复（已实现，待验证）**：用 `restoreQueue` 替代 `openSessions` 判断待恢复项，`saveOpenSessions` 合并队列保留未加载项；测试 `chat-panel.test.ts` 更新模拟快照重写。
-- **2026-12-17 长会话快速滚轮卡顿优化（已实现，待验证）**：`scroll.ts` 去掉未聚焦滚轮的内层几何查询、面板滚轮按帧合并、`scroll` 重算改 rAF；`stickyUser.activePrefix` 改二分并调整读写阶段；rail/outline scroll 帧内去重；回归见 `chat-client.test.ts`。
-- **2026-12-17 侧边栏默认布局 / 设置中英文切换 / Models 顺序（已实现，待验证）**：Dashboard/Agents `visibility: collapsed`、Chat `visible`；General 新增 Language（en 默认 / zh），共享词典 `src/ui/chat/uiLanguage.ts` + `client/i18n.ts`，设置面板/设置项/子编辑器即时切换并持久化 UI 偏好（当前覆盖设置面板）；Agent default models 移到 Model providers 上方并注明请求使用 Agent 工具自身配置的 Base URL。测试：`settingsPanel.spec.ts` 中文渲染、`chat-panel.test.ts` 语言持久化/顺序/说明。
+- **2026-12-17 三项（已实现，待验证）**：Restore 后台加载 `restoreQueue`；长会话滚动优化；侧边栏默认布局/设置语言切换/Models 顺序（详见 CHANGELOG 与 `docs/03-acceptance-checklist.md`）。
 
 > 更早的验收细节见 `docs/03-acceptance-checklist.md`；更早的会话记录查 git log。
 

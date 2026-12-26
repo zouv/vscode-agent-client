@@ -6,13 +6,18 @@ export interface PanelContext {
   sessionId: string | null;
 }
 
+export interface SideChatOpenOptions {
+  /** Which main surface opened the Side; an editor opener splits beside the editor panel. */
+  source?: 'view' | 'editor';
+}
+
 export interface SideChatOpener {
-  open(sourceSessionId: string, selectedText?: string): Promise<void>;
+  open(sourceSessionId: string, selectedText?: string, options?: SideChatOpenOptions): Promise<void>;
   has(sessionId: string): boolean;
   sessionIds(): readonly string[];
   activate(
     sessionId: string,
-    options?: { reveal?: boolean; preserveFocus?: boolean },
+    options?: { reveal?: boolean; preserveFocus?: boolean; viewColumn?: vscode.ViewColumn },
   ): boolean;
   close(sessionId: string): Promise<void>;
 }

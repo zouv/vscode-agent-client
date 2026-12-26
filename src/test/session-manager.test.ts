@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type * as vscode from 'vscode';
 
 import { AgentManager, type AgentInstance } from '../core/AgentManager';
+import { summarizeCapabilities } from '../core/AgentConnector';
 import { setAuthSecrets, takesApiKey } from '../core/auth';
 import { ConnectionManager, type ConnectionInfo } from '../core/ConnectionManager';
 import { SessionHistoryStore } from '../core/SessionHistoryStore';
@@ -85,6 +86,7 @@ function setCapabilities(manager: SessionManager, overrides: Partial<AgentCapabi
     close: false,
     delete: false,
     fork: false,
+    ephemeralFork: false,
     additionalDirectories: false,
     logout: false,
     ...overrides,
@@ -93,6 +95,20 @@ function setCapabilities(manager: SessionManager, overrides: Partial<AgentCapabi
 }
 
 suite('session manager: protocol details', () => {
+  test('summarizes the ephemeral fork capability from fork._meta', () => {
+    const supported = summarizeCapabilities({
+      sessionCapabilities: { fork: { _meta: { ephemeral: {} } } },
+    } as never);
+    const plainFork = summarizeCapabilities({
+      sessionCapabilities: { fork: {} },
+    } as never);
+
+    assert.strictEqual(supported.fork, true);
+    assert.strictEqual(supported.ephemeralFork, true);
+    assert.strictEqual(plainFork.fork, true);
+    assert.strictEqual(plainFork.ephemeralFork, false);
+  });
+
   test('boolean config options go on the wire typed; select options stay strings', async () => {
     const calls: Call[] = [];
     const manager = managerWith(fakeConnection(calls));
@@ -125,7 +141,7 @@ suite('session manager: protocol details', () => {
   test('side fork registers inherited state without loading, focusing, or exposing a main tab', async () => {
     const calls: Call[] = [];
     const manager = managerWith(fakeConnection(calls));
-    setCapabilities(manager, { fork: true });
+    setCapabilities(manager, { fork: true, ephemeralFork: true });
     seed(manager, 'source', [
       { id: 'model', name: 'Model', type: 'select', currentValue: 'fast', options: [] },
     ]);
@@ -154,9 +170,12 @@ suite('session manager: protocol details', () => {
       sessionId: 'source',
       cwd: process.cwd(),
       additionalDirectories: ['/workspace/shared'],
+      _meta: { ephemeral: true },
     });
     assert.strictEqual(manager.getActiveSessionId(), 'source');
     assert.deepStrictEqual(origins, ['side', 'side']);
+    assert.strictEqual(side.ephemeral, true);
+    assert.strictEqual(secondSide.ephemeral, true);
     assert.deepStrictEqual(side.sideChat, { parentSessionId: 'source', forkedAt: side.createdAt });
     assert.deepStrictEqual(secondSide.sideChat, { parentSessionId: 'source', forkedAt: secondSide.createdAt });
     assert.deepStrictEqual(manager.getMainLiveSessions().map(session => session.sessionId), ['source']);
@@ -184,6 +203,31 @@ suite('session manager: protocol details', () => {
 
     assert.deepStrictEqual(calls, []);
     assert.deepStrictEqual(manager.getLiveSessions().map(session => session.sessionId), ['source']);
+  });
+
+  test('side fork fails cleanly when the agent cannot fork ephemerally', async () => {
+    const calls: Call[] = [];
+    const manager = managerWith(fakeConnection(calls));
+    setCapabilities(manager, { fork: true });
+    seed(manager, 'source');
+
+    await assert.rejects(manager.forkSideSession('Codex CLI', 'source'), /does not support ephemeral session\/fork/);
+
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(manager.getLiveSessions().map(session => session.sessionId), ['source']);
+  });
+
+  test('deleting an ephemeral session closes it without agent session/delete', async () => {
+    const calls: Call[] = [];
+    const manager = managerWith(fakeConnection(calls));
+    setCapabilities(manager, { close: true, delete: true });
+    seed(manager, 'side');
+    manager.getSession('side')!.ephemeral = true;
+
+    await manager.deleteSession('Codex CLI', 'side');
+
+    assert.deepStrictEqual(calls.map(call => call.method), ['closeSession']);
+    assert.strictEqual(manager.getSession('side'), undefined);
   });
 
   test('deleting an idle side settles pending requests before close and delete', async () => {

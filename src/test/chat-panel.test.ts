@@ -7121,7 +7121,7 @@ suite('chat panel: Side Chat surface isolation', () => {
   const sideSurfaces = new WeakMap<Harness, RecordingSurface>();
   const sideStubs = new WeakMap<Harness, {
     ids: string[];
-    opened: Array<{ sessionId: string; selectedText?: string }>;
+    opened: Array<{ sessionId: string; selectedText?: string; source?: string }>;
     closed: string[];
   }>();
 
@@ -7129,12 +7129,14 @@ suite('chat panel: Side Chat surface isolation', () => {
     let stub = sideStubs.get(harness);
     if (stub) { return stub; }
     const ids: string[] = [];
-    const opened: Array<{ sessionId: string; selectedText?: string }> = [];
+    const opened: Array<{ sessionId: string; selectedText?: string; source?: string }> = [];
     const closed: string[] = [];
     stub = { ids, opened, closed };
     sideStubs.set(harness, stub);
     harness.host.setSideChatOpener({
-      open: async (sessionId, selectedText) => { opened.push({ sessionId, selectedText }); },
+      open: async (sessionId, selectedText, options) => {
+        opened.push({ sessionId, selectedText, ...(options?.source ? { source: options.source } : {}) });
+      },
       has: sessionId => ids.includes(sessionId),
       sessionIds: () => ids,
       activate: (sessionId, options) => {
@@ -7244,12 +7246,20 @@ suite('chat panel: Side Chat surface isolation', () => {
     const harness = makeHarness('main-1');
     attachSide(harness);
     const opened = sideStub(harness).opened;
+    const editor = new RecordingSurface('editor');
+    harness.host.attachSurface(editor, { agentName: harness.agentName, sessionId: 'main-1' });
 
     harness.host.onMessage({ type: 'openSide', sessionId: 'main-1', selectedText: 'quoted' }, 'side');
     harness.host.onMessage({ type: 'openSide', sessionId: 'missing' });
     harness.host.onMessage({ type: 'openSide', sessionId: 'main-1', selectedText: 'quoted' });
     await waitFor(() => opened.length === 1, 'the valid open request');
-    assert.deepStrictEqual(opened, [{ sessionId: 'main-1', selectedText: 'quoted' }]);
+    assert.deepStrictEqual(opened, [{ sessionId: 'main-1', selectedText: 'quoted', source: 'view' }]);
+
+    harness.host.onMessage({ type: 'openSide', sessionId: 'main-1', selectedText: 'editor' }, 'editor');
+    await waitFor(() => opened.length === 2, 'the editor open request');
+    assert.deepStrictEqual(opened[1], {
+      sessionId: 'main-1', selectedText: 'editor', source: 'editor',
+    });
   });
 
   test('session guards allow only the active Side and reject cross-surface prompts', async () => {
