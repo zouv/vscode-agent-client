@@ -11,9 +11,9 @@
 
 ---
 
-## 总进度（2026-12-26 更新）
+## 总进度（2027-01-01 更新）
 
-**M1 独立化重构已交付 ✅ + v1.0.1～v1.26.1 已发布**（2026-10-12 起）；各版本一句话结论见
+**M1 独立化重构已交付 ✅ + v1.0.1～v1.26.1 已发布 + 独立移动端 Web 服务已交付 ✅**（2026-10-12 起）；各版本一句话结论见
 下方「已交付里程碑」，实现细节见 `CHANGELOG.md`。下一阶段：Marketplace 截图补齐、Codex 端到端、
 宿主实测验收与打包瘦身（P1-8 → P1-9 → P1-3）。
 
@@ -21,6 +21,7 @@
 
 ## ✅ 已交付里程碑
 
+- **独立移动端 Web 服务**（2027-01-01，未发布）：解耦核心模块零 `vscode` 依赖，新增独立 Node HTTP/WS 服务端（`src/web/`，`.env` 默认端口 `18619`）+ React 移动端前端（`web/`，不打包进 `.vsix`），支持 Claude Code / Codex 会话自动发现、ACP `session/load` 回放与完整对话并复用 VAC 配置结构，见 `CHANGELOG [未发布]`。
 - **v1.26.1**（2026-12-26）：Side Chat 改为 ephemeral fork（不落盘/不进历史，关闭只 close）并要求适配器 `fork._meta.ephemeral`；编辑区打开的 Side 分屏到主聊天相邻组，侧边栏保持原行为，多个 Side 继续内部 tab，见 `CHANGELOG`。
 - **v1.26.0**（2026-12-25）：新增 `F7` 开关右侧栏 Files（菜单项带 F7）、命令面板选中 `/side` 直接打开 Side Chat；修复关闭 Side Chat 后 `Webview is disposed` 报错；`docs/` 统一命名、VSIX 仅打包英文文档，见 `CHANGELOG`。
 - **v1.24.0**（2026-12-22）：会话界面快捷键 `Alt+J`、`Alt+K` 在用户 / Agent 消息卡片间定位，`J`、`K` 在消息面板内逐行滚动；New Session 草稿可拖入分组，组内右键新建 / Duplicate 自动并入同组；Claude 支持会话中途切换提供商（Codex 仍新建会话），并修复恢复会话时模型/配置项被重置；右侧边栏增加右键模式菜单（Outline / Details / Files）、Files 文件树、三模式独立宽度与 Details 全卡片 Pin 列表，见 `CHANGELOG`。

@@ -3,8 +3,8 @@ import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 
-import type { AgentConfigEntry } from '../config/AgentConfig';
-import { log, logError } from '../utils/Logger';
+import type { AgentConfigEntry } from '../config/AgentConfigCore';
+import { log, logError } from '../utils/LogCore';
 import { LineSplitter } from '../utils/LineSplitter';
 import { cmdShimCommandLine, isBatchFile, mergeEnv, resolveWindowsCommand } from '../utils/TerminalCommand';
 import { adapterPinForSpec, pinnedInstallSpec } from './AdapterPins';

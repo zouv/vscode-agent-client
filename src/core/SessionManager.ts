@@ -37,6 +37,7 @@ import type {
   SessionOrigin,
 } from './types';
 import type { SessionUpdateHandler, SessionUpdateListener } from '../handlers/SessionUpdateHandler';
+import type { TerminalHandler } from '../handlers/TerminalHandler';
 
 export { pickDefaultCwd } from './cwd';
 export type {
@@ -81,7 +82,7 @@ export class SessionManager extends EventEmitter {
   private readonly openings = new Map<string, { agentName: string; promise: Promise<SessionInfo> }>();
   private readonly store = new SessionStore();
   private readonly pending = new PendingSessionState();
-  private readonly connector: AgentConnector;
+  private readonly connector: AgentConnector<TerminalHandler>;
   private readonly inFlightTurns = new Set<string>();
   /** Explicit per-session sub-agent model choices (undefined = follow the main model). */
   private readonly subagentModels = new Map<string, string>();
@@ -115,6 +116,7 @@ export class SessionManager extends EventEmitter {
     );
     this.connector = new AgentConnector(agentManager, connectionManager, {
       resolveCwd: () => this.resolveDefaultCwd(),
+      resolveConfig: name => getAgentConfig(name),
       onConnected: agentName => this.emit('agent-connected', agentName),
     });
 

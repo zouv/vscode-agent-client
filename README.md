@@ -343,6 +343,12 @@ arch/                   ARCHITECTURE 分册（面向 AI，按模块拆分）
 |---|---|
 | `dev` | 启动 Extension Development Host（= `npm run dev:host`） |
 | `watch` | 增量构建（= `npm run watch`） |
+| `web-build` | 构建独立移动端 Web 服务端与前端（= `npm run web:build`） |
+| `start` | 后台启动移动端 Web 服务（读取 `.env`，默认端口 `18619`） |
+| `stop` | 停止移动端 Web 服务（PID + 端口兜底） |
+| `restart` | 重启移动端 Web 服务 |
+| `status` | 查看移动端 Web 服务运行状态 |
+| `logs` | 跟踪移动端 Web 服务日志末尾（默认 80 行） |
 | `build` | 开发构建（= `npm run compile`） |
 | `package` | 生产构建（= `npm run package`） |
 | `lint` | ESLint，零警告闸门（= `npm run lint`） |

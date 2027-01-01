@@ -20,21 +20,38 @@ import type {
   WriteTextFileResponse,
 } from '@agentclientprotocol/sdk/unstable';
 
-import type { ElicitationHandler } from '../handlers/ElicitationHandler';
-import type { FileSystemHandler } from '../handlers/FileSystemHandler';
-import type { PermissionHandler } from '../handlers/PermissionHandler';
 import type { SessionUpdateHandler } from '../handlers/SessionUpdateHandler';
-import type { TerminalHandler } from '../handlers/TerminalHandler';
 
-export interface ClientHandlers {
-  fs: FileSystemHandler;
-  terminal: TerminalHandler;
-  permission: PermissionHandler;
-  sessionUpdate: SessionUpdateHandler;
-  elicitation: ElicitationHandler;
+export interface AcpFsHandler {
+  readTextFile(params: ReadTextFileRequest): Promise<ReadTextFileResponse>;
+  writeTextFile(params: WriteTextFileRequest): Promise<WriteTextFileResponse>;
 }
 
-/** Pure delegation: one handler per ACP client capability, wired by ConnectionManager. */
+export interface AcpTerminalHandler {
+  createTerminal(params: CreateTerminalRequest): Promise<CreateTerminalResponse>;
+  terminalOutput(params: TerminalOutputRequest): Promise<TerminalOutputResponse>;
+  waitForTerminalExit(params: WaitForTerminalExitRequest): Promise<WaitForTerminalExitResponse>;
+  killTerminal(params: KillTerminalRequest): Promise<KillTerminalResponse>;
+  releaseTerminal(params: ReleaseTerminalRequest): Promise<ReleaseTerminalResponse>;
+}
+
+export interface AcpPermissionHandler {
+  requestPermission(params: RequestPermissionRequest): Promise<RequestPermissionResponse>;
+}
+
+export interface AcpElicitationHandler {
+  create(params: CreateElicitationRequest): Promise<CreateElicitationResponse>;
+}
+
+export interface ClientHandlers {
+  fs: AcpFsHandler;
+  terminal: AcpTerminalHandler;
+  permission: AcpPermissionHandler;
+  sessionUpdate: SessionUpdateHandler;
+  elicitation: AcpElicitationHandler;
+}
+
+/** Pure delegation: one handler per ACP client capability, wired by ConnectionCore. */
 export class AcpClientImpl {
   constructor(private readonly handlers: ClientHandlers, private readonly agentId?: string) {}
 

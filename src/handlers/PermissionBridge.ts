@@ -21,7 +21,7 @@ import type {
   ToolKind,
 } from '@agentclientprotocol/sdk/unstable';
 
-import { log } from '../utils/Logger';
+import { log } from '../utils/LogCore';
 
 const LOG_PREFIX = 'permission-bridge';
 

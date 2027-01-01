@@ -2,6 +2,7 @@ import type { PromptResponse } from '@agentclientprotocol/sdk/unstable';
 import * as assert from 'node:assert';
 import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
+import { getAgentConfig } from '../config/AgentConfig';
 import { AgentManager, type AgentInstance } from '../core/AgentManager';
 import { AgentConnector } from '../core/AgentConnector';
 import { ConnectionManager, type ConnectionInfo } from '../core/ConnectionManager';
@@ -231,7 +232,7 @@ suite('connection recovery regression', () => {
     }
     const agents = new StalledAgents(); const updates = new SessionUpdateHandler();
     const connections = new ConnectionManager(updates, undefined, undefined, { initializeTimeoutMs: 40 });
-    const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), onConnected: () => assert.fail('must not connect') });
+    const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), resolveConfig: getAgentConfig, onConnected: () => assert.fail('must not connect') });
     try {
       const pending = connector.ensure('Codex CLI');
       const exited = agents.child ? once(agents.child, 'close').then(() => {}) : Promise.resolve();

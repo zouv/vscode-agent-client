@@ -22,7 +22,7 @@ import { abortable } from '../utils/Abortable';
 // 本文件不 import vscode 的 UI 类型（只认 `ElicitationPresenter`），因此可以被单测直接驱动。
 import type { CreateElicitationRequest, CreateElicitationResponse } from '@agentclientprotocol/sdk/unstable';
 
-import { log } from '../utils/Logger';
+import { log } from '../utils/LogCore';
 import type { SessionLabel } from './PermissionBridge';
 
 const LOG_PREFIX = 'elicitation-bridge';

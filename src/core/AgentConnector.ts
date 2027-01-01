@@ -2,9 +2,9 @@ import type { AgentCapabilities } from '@agentclientprotocol/sdk/unstable';
 
 import { abortable } from '../utils/Abortable';
 import { DeadlineExceededError, withDeadline } from '../utils/AsyncDeadline';
-import { getAgentConfig } from '../config/AgentConfig';
+import type { AgentConfigEntry } from '../config/AgentConfigCore';
 import type { AgentManager } from './AgentManager';
-import type { ConnectionInfo, ConnectionManager } from './ConnectionManager';
+import type { ConnectionCore, ConnectionInfo, TerminalLifecycle } from './ConnectionCore';
 import type { AgentCapabilitySummary } from './types';
 
 /**
@@ -24,6 +24,7 @@ export interface EnqueueOptions {
 
 export interface ConnectorHooks {
   resolveCwd(): string;
+  resolveConfig(agentName: string): AgentConfigEntry | undefined;
   onConnected(agentName: string): void;
 }
 
@@ -58,10 +59,10 @@ export function summarizeCapabilities(caps: AgentCapabilities | undefined | null
  * Owns the agent-name ↔ process index, spawn-and-handshake de-duplication,
  * cached capabilities and the per-connection control-plane queue.
  */
-export class AgentConnector {
+export class AgentConnector<TTerminals extends TerminalLifecycle = TerminalLifecycle> {
   private readonly idByName = new Map<string, string>();
   private readonly nameById = new Map<string, string>();
-  private readonly connecting = new Map<string, { promise: Promise<ConnectionInfo>; controller: AbortController; agentId?: string }>();
+  private readonly connecting = new Map<string, { promise: Promise<ConnectionInfo<TTerminals>>; controller: AbortController; agentId?: string }>();
   private disposed = false;
   private readonly capabilityCache = new Map<string, AgentCapabilitySummary>();
   private readonly queues = new Map<string, Promise<unknown>>();
@@ -70,7 +71,7 @@ export class AgentConnector {
 
   constructor(
     private readonly agents: AgentManager,
-    private readonly connections: ConnectionManager,
+    private readonly connections: ConnectionCore<TTerminals>,
     private readonly hooks: ConnectorHooks,
   ) {}
 
@@ -83,7 +84,7 @@ export class AgentConnector {
   /** The running process was spawned with a launch config that no longer matches the current one. */
   isStale(agentName: string): boolean {
     const spawned = this.spawnedWith.get(agentName);
-    return spawned !== undefined && this.idByName.has(agentName) && spawned !== JSON.stringify(getAgentConfig(agentName) ?? null);
+    return spawned !== undefined && this.idByName.has(agentName) && spawned !== JSON.stringify(this.hooks.resolveConfig(agentName) ?? null);
   }
 
   register(agentName: string, agentId: string): void {
@@ -104,12 +105,12 @@ export class AgentConnector {
   }
 
   /** Concurrent callers for one agent share a single spawn+handshake. */
-  ensure(agentName: string, preferredCwd?: string): Promise<ConnectionInfo> {
+  ensure(agentName: string, preferredCwd?: string): Promise<ConnectionInfo<TTerminals>> {
     if (this.disposed) { return Promise.reject(new Error('Agent connector is disposed.')); }
     const inFlight = this.connecting.get(agentName);
     if (inFlight) { return inFlight.promise; }
     const controller = new AbortController();
-    const attempt = { promise: undefined as unknown as Promise<ConnectionInfo>, controller, agentId: undefined as string | undefined };
+    const attempt = { promise: undefined as unknown as Promise<ConnectionInfo<TTerminals>>, controller, agentId: undefined as string | undefined };
     this.connecting.set(agentName, attempt);
     attempt.promise = abortable(controller.signal, () => this.ensureOnce(agentName, preferredCwd, attempt)).finally(() => {
       if (this.connecting.get(agentName) === attempt) { this.connecting.delete(agentName); }
@@ -164,7 +165,7 @@ export class AgentConnector {
     this.spawnedWith.clear();
   }
 
-  private async ensureOnce(agentName: string, preferredCwd: string | undefined, attempt: { controller: AbortController; agentId?: string }): Promise<ConnectionInfo> {
+  private async ensureOnce(agentName: string, preferredCwd: string | undefined, attempt: { controller: AbortController; agentId?: string }): Promise<ConnectionInfo<TTerminals>> {
     const known = this.idByName.get(agentName);
     if (known) {
       const conn = this.connections.getConnection(known);
@@ -181,7 +182,7 @@ export class AgentConnector {
       }
     }
 
-    const config = getAgentConfig(agentName);
+    const config = this.hooks.resolveConfig(agentName);
     if (!config) { throw new Error(`Unknown agent: ${agentName}.`); }
 
     const refresh = this.agents.refreshRuntimeIfStale(agentName, config, attempt.controller.signal);
@@ -191,7 +192,7 @@ export class AgentConnector {
     }
     const instance = this.agents.spawnAgent(agentName, config, preferredCwd || this.hooks.resolveCwd());
     attempt.agentId = instance.id;
-    let conn: ConnectionInfo;
+    let conn: ConnectionInfo<TTerminals>;
     try {
       conn = await this.connections.connect(instance.id, instance.process, attempt.controller.signal);
     } catch (e) {
@@ -211,7 +212,7 @@ export class AgentConnector {
     return conn;
   }
 
-  private remember(agentName: string, conn: ConnectionInfo): ConnectionInfo {
+  private remember(agentName: string, conn: ConnectionInfo<TTerminals>): ConnectionInfo<TTerminals> {
     this.capabilityCache.set(agentName, summarizeCapabilities(conn.initResponse.agentCapabilities));
     return conn;
   }

@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import type { ChildProcess } from 'node:child_process';
 import type { CreateElicitationRequest, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable';
 
+import { getAgentConfig } from '../config/AgentConfig';
 import { AcpClientImpl, type ClientHandlers } from '../core/AcpClientImpl';
 import { AgentConnector } from '../core/AgentConnector';
 import { AgentManager, type AgentInstance } from '../core/AgentManager';
@@ -173,7 +174,7 @@ suite('review regression: cancellation and ownership', () => {
       const removed: string[] = [];
       const connections = { getConnection: () => undefined, connect: () => gate, removeConnection: (id: string) => removed.push(id) } as unknown as ConnectionManager;
       let connected = 0;
-      const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), onConnected: () => connected++ });
+      const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), resolveConfig: getAgentConfig, onConnected: () => connected++ });
       const pending = connector.ensure('Codex CLI');
       const rejection = assert.rejects(pending, /cancelled/);
       if (dispose) { connector.clear(); } else { assert.strictEqual(connector.cancel('Codex CLI'), true); }
@@ -193,7 +194,7 @@ suite('review regression: control-plane queue', () => {
   test('disconnect skips control-plane RPCs that have not started', async () => {
     const agents = new FakeAgents();
     const connections = { getConnection: () => ({ agentId: 'agent-test' }) } as unknown as ConnectionManager;
-    const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), onConnected: () => {} });
+    const connector = new AgentConnector(agents, connections, { resolveCwd: () => process.cwd(), resolveConfig: getAgentConfig, onConnected: () => {} });
     connector.register('test', 'agent-test');
     let release!: () => void;
     let started = false;

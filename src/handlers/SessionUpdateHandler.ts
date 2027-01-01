@@ -1,6 +1,6 @@
 import type { SessionNotification } from '@agentclientprotocol/sdk/unstable';
 
-import { logError } from '../utils/Logger';
+import { logError } from '../utils/LogCore';
 
 export type SessionUpdateListener = (update: SessionNotification) => void;
 

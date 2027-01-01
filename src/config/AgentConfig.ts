@@ -1,26 +1,40 @@
 import * as vscode from 'vscode';
 
 import { migrateAgents } from '../agents/AgentMigration';
-import { inferAgentKind, resolveDefaultAgent, type AgentKind } from '../agents/AgentProfile';
-import { providerApplies, codexExtraModelsEnv, providerLaunchEnv } from '../agents/ProviderRouting';
+import type { AgentKind } from '../agents/AgentProfile';
 import { log } from '../utils/Logger';
+import {
+  normalizeAgentConfigs,
+  resolveAgentConfig,
+  resolveAgentCustomModels,
+  resolveAgentForProvider,
+  resolveAgentKind,
+  resolveAgentNames,
+  resolveBaseAgentName,
+  resolvePrimaryAgentName,
+  resolveProviderOfAgent,
+  resolveProvidersForAgent,
+  type AgentConfigEntry,
+  type AgentConfigSnapshot,
+} from './AgentConfigCore';
 import { readCustomModels, readModelProviders, type CustomModel } from './CustomModels';
-import { providerAgentName, resolveApiKey, splitProviderAgent, type ModelProvider } from './ModelProviders';
+import type { ModelProvider } from './ModelProviders';
 
-export interface AgentConfigEntry {
-  kind?: AgentKind;
-  command: string;
-  args?: string[];
-  env?: Record<string, string>;
-  displayName?: string;
-  /** Set on derived provider connections: they share the configured agent's runtime cache. */
-  installName?: string;
+export type { AgentConfigEntry };
+
+function currentSnapshot(): AgentConfigSnapshot {
+  const cfg = vscode.workspace.getConfiguration('vac');
+  return {
+    agents: cfg.get<Record<string, AgentConfigEntry>>('agents', {}),
+    customModels: readCustomModels(),
+    modelProviders: readModelProviders(),
+    defaultAgent: cfg.get<string>('defaultAgent'),
+  };
 }
 
 export function getAgentConfigs(): Record<string, AgentConfigEntry> {
   const configured = vscode.workspace.getConfiguration('vac').get<Record<string, AgentConfigEntry>>('agents', {});
-  const { agents, changed } = migrateAgents(configured);
-  return changed.length > 0 ? agents : configured;
+  return normalizeAgentConfigs(configured);
 }
 
 /**
@@ -29,26 +43,16 @@ export function getAgentConfigs(): Record<string, AgentConfigEntry> {
  * undefined once the provider is gone or no longer fits the agent.
  */
 export function getAgentConfig(name: string): AgentConfigEntry | undefined {
-  const configs = getAgentConfigs();
-  const config = configs[name] ?? providerRoute(name, configs)?.config;
-  if (!config) { return undefined; }
-  const { base } = splitProviderAgent(name, candidate => !!configs[candidate]);
-  if (inferAgentKind(base, configs[base]) !== 'codex') { return config; }
-  const extra = codexExtraModelsEnv(agentCustomModels(name).map(model => model.modelId));
-  if (Object.keys(extra).length === 0) { return config; }
-  return { ...config, env: { ...(config.env ?? {}), ...extra } };
+  return resolveAgentConfig(name, currentSnapshot());
 }
 
 export function getAgentKind(name: string): AgentKind {
-  const configs = getAgentConfigs();
-  const { base } = splitProviderAgent(name, candidate => !!configs[candidate]);
-  return inferAgentKind(base, configs[base]);
+  return resolveAgentKind(name, currentSnapshot());
 }
 
 /** The configured agent a (possibly derived) connection name belongs to. */
 export function baseAgentName(name: string): string {
-  const configs = getAgentConfigs();
-  return splitProviderAgent(name, candidate => !!configs[candidate]).base;
+  return resolveBaseAgentName(name, currentSnapshot());
 }
 
 /**
@@ -57,61 +61,31 @@ export function baseAgentName(name: string): string {
  * resolves to the right entry. Undefined for a configured agent.
  */
 export function providerOfAgent(name: string): ModelProvider | undefined {
-  return providerRoute(name, getAgentConfigs())?.provider;
+  return resolveProviderOfAgent(name, currentSnapshot());
 }
 
 /** Providers whose protocol the agent speaks (`anthropic` → Claude, `openai` → Codex). */
 export function providersForAgent(agentName: string): ModelProvider[] {
-  const kind = getAgentKind(agentName);
-  return readModelProviders().filter(provider => providerApplies(provider, kind));
+  return resolveProvidersForAgent(agentName, currentSnapshot());
 }
 
 export function agentForProvider(baseAgent: string, providerId: string): string {
-  return providerAgentName(baseAgentName(baseAgent), providerId);
+  return resolveAgentForProvider(baseAgent, providerId, currentSnapshot());
 }
 
 /** The custom models a connection injects: its provider's, or the "Agent default" group. */
 export function agentCustomModels(name: string): CustomModel[] {
-  const configs = getAgentConfigs();
-  if (configs[name]) { return readCustomModels(); }
-  return providerRoute(name, configs)?.provider.models ?? [];
-}
-
-function providerRoute(
-  name: string,
-  configs: Record<string, AgentConfigEntry>,
-): { provider: ModelProvider; config: AgentConfigEntry } | undefined {
-  const { base, providerId } = splitProviderAgent(name, candidate => !!configs[candidate]);
-  const baseConfig = configs[base];
-  if (!providerId || !baseConfig) { return undefined; }
-  const kind = inferAgentKind(base, baseConfig);
-  // 同一个 id 可能同时有 anthropic 与 openai 两份配置：按 agent 的协议挑那一份。
-  const provider = readModelProviders().find(p => p.id === providerId && providerApplies(p, kind));
-  if (!provider) { return undefined; }
-  const baseEnv = { ...process.env, ...(baseConfig.env ?? {}) };
-  const routing = providerLaunchEnv(kind, provider, resolveApiKey(provider, process.env), baseEnv);
-  if (!routing) { return undefined; }
-  return {
-    provider,
-    config: {
-      ...baseConfig,
-      kind,
-      env: { ...(baseConfig.env ?? {}), ...routing },
-      displayName: `${baseConfig.displayName || base} · ${provider.name}`,
-      installName: base,
-    },
-  };
+  return resolveAgentCustomModels(name, currentSnapshot());
 }
 
 /** Configured agent names in the order the user wrote them (`vac.agents` object order). */
 export function getAgentNames(): string[] {
-  return Object.keys(getAgentConfigs());
+  return resolveAgentNames(currentSnapshot());
 }
 
 /** The agent a sessionless panel connects to: `vac.defaultAgent`, else the first configured. */
 export function primaryAgentName(): string | undefined {
-  const preferred = vscode.workspace.getConfiguration('vac').get<string>('defaultAgent');
-  return resolveDefaultAgent(getAgentNames(), preferred);
+  return resolvePrimaryAgentName(currentSnapshot());
 }
 
 /**

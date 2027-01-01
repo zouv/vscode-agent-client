@@ -18,6 +18,10 @@ HANDOFF.md
 CLAUDE.md
 manager.sh
 check-docs.sh
+_config.bat
+start.bat
+stop.bat
+restart.bat
 .gitignore
 .gitattributes
 *.map
@@ -26,5 +30,10 @@ tsconfig.json
 vitest.config.mts
 eslint.config.mjs
 dist/extension.js.map
+dist/web/**
+web/**
+.env
+.env.*
+.env.example
 README.md
 CHANGELOG.md

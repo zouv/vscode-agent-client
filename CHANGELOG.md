@@ -11,6 +11,16 @@
 
 ---
 
+## [未发布]
+
+### 新增
+- **独立移动端 Web 服务（Claude Code & Codex）**：新增零 `vscode` 依赖的独立 Node Web 服务端（`src/web/`）与 React 移动端专属前端（`web/`，不打进 `.vsix`），通过 `.env` 配置监听端口（默认 `VAC_WEB_PORT=18619`）、绑定地址、访问 Token 与 `full`/`readonly` 模式。
+  - 复用 `~/.vac/config.json` 的 VAC 对话配置结构（Agent、自定义模型、提供商分组、权限策略、Codex 标题模型等；忽略 PC 端页签拖拽分组等桌面特性），Web 运行态独立保存在 `~/.vac/web-state.json`。
+  - 监听本地 Claude Code（`~/.claude/projects`）与 Codex CLI（`~/.codex/sessions`）会话目录，PC 端新建对话自动推送刷新移动端列表；左侧会话抽屉支持按目录筛选（自定义下拉列表：大字目录名 + 小字完整路径名）；点开历史会话直接走 ACP `session/load` 回放（不支持时回退 `session/resume`；若 Codex 会话正被 PC 端其他客户端占用则自动降级为本地 JSONL 只读预览并随写入刷新，提供「重试连接」按钮一键接管），支持正常对话、图片上传、模型/提供商/模式/Effort/子代理模型切换、权限与表单审批、原地 Rewind、文件只读预览与 PWA 全屏体验。
+  - 新增 `npm run web:build` / `npm run web:start` / `npm run web:dev` 脚本、`.env.example` 配置样例、Windows 批处理（`_config.bat` / `start.bat` / `stop.bat` / `restart.bat`）以及 `manager.sh` 的 `web-build` / `start` / `stop` / `restart` / `status` / `logs` 生命周期命令。
+
+---
+
 ## [1.26.1] - 2026-12-26
 
 ### 变更
