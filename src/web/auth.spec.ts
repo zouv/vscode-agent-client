@@ -31,6 +31,17 @@ describe('WebAuth', () => {
     expect(auth.isAuthenticated(fakeReq({ cookie: `${SESSION_COOKIE_NAME}=${sid}` }))).toBe(false);
   });
 
+  it('keeps session cookies valid across restarts when token is fixed and invalidates them if token changes', () => {
+    const first = new WebAuth('fixed-secret', 'full');
+    const { sid } = first.issueSessionCookie();
+
+    const restartedSame = new WebAuth('fixed-secret', 'full');
+    expect(restartedSame.isAuthenticated(fakeReq({ cookie: `${SESSION_COOKIE_NAME}=${sid}` }))).toBe(true);
+
+    const restartedChanged = new WebAuth('different-secret', 'full');
+    expect(restartedChanged.isAuthenticated(fakeReq({ cookie: `${SESSION_COOKIE_NAME}=${sid}` }))).toBe(false);
+  });
+
   it('blocks cross-origin WebSocket upgrades (CSWSH guard)', () => {
     const auth = new WebAuth('t');
     expect(auth.isOriginAllowed(fakeReq({ host: '127.0.0.1:18619' }))).toBe(true);

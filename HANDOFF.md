@@ -7,9 +7,9 @@
 ## 状态快照
 
 - **最近更新**：2027-01-01
-- **整体状态**：**无进行中任务**（v1.26.1 已发布；独立移动端 Web 服务已完成并记入 `CHANGELOG [未发布]`，待真机/手机端实测验收）。
+- **整体状态**：**无进行中任务**（v1.26.1 已发布；独立 Web 服务 v2 移动端/PC 端双布局与 HMAC 固定 Token 续期已完成并记入 `CHANGELOG [未发布]`，待真机验收）。
 - **当前分支（必填）**：`main`。
-- **最后验证状态**（2027-01-01）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（59 文件 / 534 用例）、`npm run web:build` ✅（服务端零 `vscode` 依赖 + React 移动端构建）、18619 端口启动与鉴权冒烟 ✅；全量宿主测试与文档体检见收尾结果。
+- **最后验证状态**（2027-01-01）：`npm run lint` ✅、`npm run typecheck` ✅、`npm run test:unit` ✅（59 文件 / 535 用例）、`npm run web:build` ✅、`sh check-docs.sh` ✅。
 
 ## 当前任务（In Progress）
 

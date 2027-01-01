@@ -115,8 +115,26 @@ export interface WebSessionMeta {
   subagentModel: string | null;
   usage?: ContextUsageView;
   canRewind: boolean;
+  ephemeralFork?: boolean;
+  ephemeral?: boolean;
+  sideOf?: {
+    parentSessionId: string;
+    parentTitle: string;
+    forkedAt: string;
+  };
   readOnlyReason?: string;
 }
+
+export type DetailItem =
+  | { id: string; kind: 'tool'; tool: WebToolView }
+  | {
+      id: string;
+      kind: 'message';
+      role: 'user' | 'assistant' | 'thought' | 'notice';
+      title: string;
+      text: string;
+      at?: number;
+    };
 
 export interface ContentBlockView {
   type: 'text' | 'image' | 'audio' | 'resource_link' | 'resource';
@@ -258,6 +276,8 @@ export type WebServerMessage =
   | { type: 'session.opened'; session: WebSessionMeta; snapshot: WebTranscriptSnapshot }
   | { type: 'session.meta'; sessionId: string; meta: WebSessionMeta }
   | { type: 'session.closed'; sessionId: string; reason: string }
+  | { type: 'side.opened'; session: WebSessionMeta; snapshot: WebTranscriptSnapshot; quote?: string }
+  | { type: 'side.closed'; sessionId: string; reason: string }
   | { type: 'transcript.append'; sessionId: string; entries: TranscriptEntry[]; tools?: Record<string, WebToolView> }
   | { type: 'transcript.appendText'; sessionId: string; entryId: string; offset: number; text: string }
   | { type: 'transcript.revise'; sessionId: string; entryId: string; patch: Record<string, unknown> }
@@ -265,6 +285,7 @@ export type WebServerMessage =
   | { type: 'session.rewound'; sessionId: string; text: string; snapshot: WebTranscriptSnapshot }
   | { type: 'draft.options'; requestId?: string; options: WebDraftOptions }
   | { type: 'dirs.choices'; choices: WebDirectoryChoices }
+  | { type: 'dirs.picked'; requestId?: string; path: string | null; cancelled?: boolean; error?: string }
   | { type: 'files.listed'; requestId: string; path: string; entries: WebFileTreeEntry[]; error?: string }
   | { type: 'file.preview'; requestId: string; path: string; content?: string; truncated?: boolean; error?: string }
   | { type: 'settings.data'; settings: WebSettingsPayload }

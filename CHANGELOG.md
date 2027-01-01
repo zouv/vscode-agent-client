@@ -14,7 +14,10 @@
 ## [未发布]
 
 ### 新增
-- **独立移动端 Web 服务（Claude Code & Codex）**：新增零 `vscode` 依赖的独立 Node Web 服务端（`src/web/`）与 React 移动端专属前端（`web/`，不打进 `.vsix`），通过 `.env` 配置监听端口（默认 `VAC_WEB_PORT=18619`）、绑定地址、访问 Token 与 `full`/`readonly` 模式。
+- **独立 Web 服务（移动端 & PC 端自适应，Claude Code & Codex）**：新增零 `vscode` 依赖的独立 Node Web 服务端（`src/web/`）与 React 响应式前端（`web/`，不打进 `.vsix`），通过 `.env` 配置监听端口（默认 `VAC_WEB_PORT=18619`）、绑定地址、固定访问 Token（Cookie 走 HMAC 签名，固定 Token 下重启服务不掉登录态）与 `full`/`readonly` 模式。
+  - **移动端 + PC 端双布局自适应（Web v2–v3）**：窄屏（`< 960px`）保持单列 + 左侧滑出抽屉 + Bottom Sheet + PWA + 软键盘 `visualViewport` 适配，顶部同样支持置顶当前用户消息条，点击标题弹框提供已打开会话切换/移除与 `Outline / Files` 面板并记住上次选中页签，新建对话在移动端支持内置目录浏览器；桌面宽屏（`>= 960px`）自动切换为对齐 VAC 插件的多栏工作台（单行整合顶栏 + 上下文条、左栏常驻会话列表与按名排序目录筛选、左右栏拖拽调宽并记忆、消息区自定义右键菜单支持 `Copy selection / Copy message / Copy code / Copy link / Open in Details / Rewind / Open Side Chat`、右栏三模式 `Outline / Details(支持工具卡与任意消息卡 Pin) / Files(F7 切换)`，新建对话支持调系统资源管理器选目录）。
+  - **双端临时 Side 页面（ephemeral fork）**：支持通过 `/side`、PC 右键菜单（含选区引用 `Open Side Chat with selection`）、PC 上下文条 `Side` 按钮及移动端 `⋯` 菜单打开不落盘、不入历史的临时 Side 会话（要求适配器声明 `fork._meta.ephemeral`，关闭仅发 `session/close`，源会话关闭时级联清理）；PC 端在主栏右侧分屏展示并支持多 Side 标签与拖拽调宽，移动端为全高覆盖层并支持最小化回主会话后通过悬浮 `Side (N)` 胶囊随时切回。
+  - **对话交互与排版全面升级**：一体式 Composer 输入卡（自动增高、`Ctrl+V` 贴图与拖拽贴图、`/` 命令按钮、SVG 上下文用量圆环）、按会话隔离草稿/图片/滚动位/Pin 详情、`React.memo` 隔离历史消息防流式卡顿、吸底待决权限/表单审批提醒条、工具卡语义徽标（`RUN/READ/EDIT/SEARCH/MCP`）与左侧时间线轨道、消息时间戳与整条 Markdown 复制、双栏设置页（支持编辑已有提供商与调整自定义模型顺序）。
   - 复用 `~/.vac/config.json` 的 VAC 对话配置结构（Agent、自定义模型、提供商分组、权限策略、Codex 标题模型等；忽略 PC 端页签拖拽分组等桌面特性），Web 运行态独立保存在 `~/.vac/web-state.json`。
   - 监听本地 Claude Code（`~/.claude/projects`）与 Codex CLI（`~/.codex/sessions`）会话目录，PC 端新建对话自动推送刷新移动端列表；左侧会话抽屉支持按目录筛选（自定义下拉列表：大字目录名 + 小字完整路径名）；点开历史会话直接走 ACP `session/load` 回放（不支持时回退 `session/resume`；若 Codex 会话正被 PC 端其他客户端占用则自动降级为本地 JSONL 只读预览并随写入刷新，提供「重试连接」按钮一键接管），支持正常对话、图片上传、模型/提供商/模式/Effort/子代理模型切换、权限与表单审批、原地 Rewind、文件只读预览与 PWA 全屏体验。
   - 新增 `npm run web:build` / `npm run web:start` / `npm run web:dev` 脚本、`.env.example` 配置样例、Windows 批处理（`_config.bat` / `start.bat` / `stop.bat` / `restart.bat`）以及 `manager.sh` 的 `web-build` / `start` / `stop` / `restart` / `status` / `logs` 生命周期命令。

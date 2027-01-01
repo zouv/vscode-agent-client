@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -301,15 +302,13 @@ export class WebSessionRuntime extends EventEmitter {
   private wireEvents(): void {
     this.sessionUpdates.addListener(notification => this.handleSessionUpdate(notification));
 
-    this.agentManager.on('agent-prepare', (evt: { agentName: string; phase: string; attempt?: number; detail?: string }) => {
-      if (evt.phase === 'installing' || evt.phase === 'retrying') {
-        this.broadcast({
-          type: 'connection.state',
-          agentName: evt.agentName,
-          state: 'preparing',
-          message: evt.detail || `Preparing adapter (attempt ${evt.attempt ?? 1})…`,
-        });
-      }
+    this.agentManager.on('agent-runtime-progress', (evt: { agentName: string; message: string; phase: 'preparing' | 'starting' }) => {
+      this.broadcast({
+        type: 'connection.state',
+        agentName: evt.agentName,
+        state: evt.phase === 'starting' ? 'connecting' : 'preparing',
+        message: evt.message,
+      });
     });
 
     this.agentManager.on('agent-closed', (evt: { agentId: string; code: number | null; signal: string | null }) => {
@@ -326,18 +325,27 @@ export class WebSessionRuntime extends EventEmitter {
     if (!agentName) { return; }
     this.connector.detach(agentName);
     this.connections.removeConnection(agentId);
-    const closedIds: string[] = [];
+    const closedSessions: SessionInfo[] = [];
     for (const session of this.store.all()) {
       if (session.agentId === agentId) {
-        closedIds.push(session.sessionId);
+        closedSessions.push(session);
       }
     }
-    for (const sid of closedIds) {
+    for (const session of closedSessions) {
+      const sid = session.sessionId;
       this.permissionBridge.cancelSession(sid);
       this.elicitationBridge.cancelSession(sid);
       this.inFlightTurns.delete(sid);
       this.store.remove(sid);
-      this.broadcast({ type: 'session.closed', sessionId: sid, reason });
+      if (session.sideChat || session.ephemeral) {
+        this.transcripts.drop(sid);
+        this.tools.drop(sid);
+        this.toolEntries.delete(sid);
+        this.cursors.clear(sid);
+        this.broadcast({ type: 'side.closed', sessionId: sid, reason });
+      } else {
+        this.broadcast({ type: 'session.closed', sessionId: sid, reason });
+      }
     }
     this.transcripts.setLiveSessionIds(this.store.all().map(s => s.sessionId));
     this.broadcast({ type: 'connection.state', agentName, state: 'failed', message: reason });
@@ -421,6 +429,7 @@ export class WebSessionRuntime extends EventEmitter {
     }
 
     for (const s of this.store.all()) {
+      if (s.ephemeral || s.sideChat) { continue; }
       const prev = merged.get(s.sessionId);
       const base = resolveBaseAgentName(s.agentName, snap);
       const kind = resolveAgentKind(s.agentName, snap);
@@ -927,8 +936,10 @@ export class WebSessionRuntime extends EventEmitter {
     if (res?.configOptions) {
       session.configOptions = res.configOptions;
     }
-    this.configStore.setSessionConfigValue(sessionId, configId, value);
-    this.rememberDraftSnapshot(session.agentName, session);
+    if (!session.ephemeral && !session.sideChat) {
+      this.configStore.setSessionConfigValue(sessionId, configId, value);
+      this.rememberDraftSnapshot(session.agentName, session);
+    }
     this.broadcast({ type: 'session.meta', sessionId, meta: this.metaOf(session) });
   }
 
@@ -1042,6 +1053,13 @@ export class WebSessionRuntime extends EventEmitter {
   async closeSession(sessionId: string): Promise<void> {
     const session = this.store.get(sessionId);
     if (!session) { return; }
+    // Cascade-close any ephemeral Side sessions forked from this main session.
+    if (!session.sideChat) {
+      const children = this.store.all().filter(s => s.sideChat?.parentSessionId === sessionId);
+      for (const child of children) {
+        await this.closeSideSession(child.sessionId, 'parent-closed');
+      }
+    }
     await this.cancelTurn(sessionId);
     const conn = this.connections.getConnection(session.agentId);
     const caps = this.connector.capabilities(session.agentName);
@@ -1056,6 +1074,95 @@ export class WebSessionRuntime extends EventEmitter {
     this.transcripts.setLiveSessionIds(this.store.all().map(s => s.sessionId));
     this.broadcast({ type: 'session.closed', sessionId, reason: 'user' });
     this.broadcastSessions();
+  }
+
+  /**
+   * Fork an ephemeral Side Chat from a live main session (`_meta: { ephemeral: true }`).
+   * Never persisted to disk or web-state; closed only via `session/close`.
+   */
+  async openSideSession(params: {
+    sourceSessionId: string;
+    selectedText?: string;
+  }): Promise<{ session: WebSessionMeta; snapshot: WebTranscriptSnapshot; quote?: string }> {
+    const source = this.store.get(params.sourceSessionId);
+    if (!source || source.sideChat || source.ephemeral) {
+      throw new Error('请先打开一个在线的主会话再启动 Side 临时对话。');
+    }
+    const conn = await this.ensureConnected(source.agentName, source.cwd);
+    const caps = this.connector.capabilities(source.agentName);
+    if (!caps?.fork || !caps?.ephemeralFork) {
+      throw new Error(`当前 Agent "${source.agentName}" 不支持临时 Side 分叉（需要适配器支持 fork._meta.ephemeral）。`);
+    }
+
+    const res = await this.connector.enqueue(
+      conn.agentId,
+      () => conn.connection.unstable_forkSession({
+        sessionId: source.sessionId,
+        cwd: source.cwd,
+        ...(source.additionalDirectories?.length ? { additionalDirectories: source.additionalDirectories } : {}),
+        _meta: { ephemeral: true },
+      }),
+      { label: 'ACP session/fork (ephemeral side)' },
+    );
+
+    const sideId = res.sessionId;
+    this.sessionUpdates.claim(sideId, conn.agentId);
+
+    const nowIso = new Date().toISOString();
+    const sideInfo: SessionInfo = {
+      sessionId: sideId,
+      agentId: conn.agentId,
+      agentName: source.agentName,
+      agentDisplayName: source.agentDisplayName,
+      cwd: source.cwd,
+      additionalDirectories: source.additionalDirectories,
+      createdAt: nowIso,
+      initResponse: conn.initResponse,
+      modes: res.modes ?? (source.modes ? { ...source.modes, availableModes: source.modes.availableModes.map(m => ({ ...m })) } : null),
+      models: source.models ? { ...source.models, availableModels: source.models.availableModels.map(m => ({ ...m })) } : null,
+      configOptions: res.configOptions ?? (source.configOptions ? source.configOptions.map(o => ({ ...o })) : null),
+      availableCommands: source.availableCommands.map(c => ({ ...c })),
+      title: source.title || 'Side Chat',
+      ephemeral: true,
+      sideChat: {
+        parentSessionId: source.sessionId,
+        forkedAt: nowIso,
+      },
+    };
+    this.store.add(sideInfo);
+    this.transcripts.ensureSession(sideId, source.agentName);
+    this.transcripts.setLiveSessionIds(this.store.all().map(s => s.sessionId));
+    log(`WebSessionRuntime: ephemeral side forked ${source.sessionId} -> ${sideId}`);
+
+    const quote = params.selectedText?.trim() || undefined;
+    return {
+      session: this.metaOf(sideInfo),
+      snapshot: this.snapshotOf(sideId),
+      quote,
+    };
+  }
+
+  async closeSideSession(sessionId: string, reason = 'user'): Promise<void> {
+    const session = this.store.get(sessionId);
+    if (!session || (!session.sideChat && !session.ephemeral)) { return; }
+    await this.cancelTurn(sessionId);
+    const conn = this.connections.getConnection(session.agentId);
+    const caps = this.connector.capabilities(session.agentName);
+    if (conn && caps?.close) {
+      await this.connector.enqueue(
+        conn.agentId,
+        () => conn.connection.closeSession({ sessionId }),
+        { timeoutMs: SESSION_CLOSE_TIMEOUT_MS, label: 'session/close (side)' },
+      ).catch(() => undefined);
+    }
+    this.store.remove(sessionId);
+    this.transcripts.drop(sessionId);
+    this.tools.drop(sessionId);
+    this.toolEntries.delete(sessionId);
+    this.cursors.clear(sessionId);
+    this.contextStats.clear(sessionId);
+    this.transcripts.setLiveSessionIds(this.store.all().map(s => s.sessionId));
+    this.broadcast({ type: 'side.closed', sessionId, reason });
   }
 
   getDraftOptions(agentName?: string, providerId?: string): WebDraftOptions {
@@ -1101,6 +1208,85 @@ export class WebSessionRuntime extends EventEmitter {
       recent,
       defaultCwd: this.defaultCwd(),
     };
+  }
+
+  /** Open the host OS native folder picker (Explorer / Finder / Zenity) and return the chosen path. */
+  pickNativeDirectory(initialDir?: string): Promise<string | null> {
+    const startDir = initialDir && existsSync(initialDir) ? initialDir : this.defaultCwd();
+    return new Promise((resolvePick, rejectPick) => {
+      if (process.platform === 'win32') {
+        // Modern Windows Explorer folder picker (PowerShell 5.1 compatible, AutoUpgradeEnabled = true)
+        const psScript = [
+          '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+          'Add-Type -AssemblyName System.Windows.Forms',
+          '$owner = New-Object System.Windows.Forms.Form',
+          '$owner.TopMost = $true',
+          '$owner.StartPosition = "Manual"',
+          '$owner.Location = New-Object System.Drawing.Point(-32000, -32000)',
+          '$owner.ShowInTaskbar = $false',
+          '$dlg = New-Object System.Windows.Forms.OpenFileDialog',
+          '$dlg.Title = "选择工作目录"',
+          '$dlg.ValidateNames = $false',
+          '$dlg.CheckFileExists = $false',
+          '$dlg.CheckPathExists = $true',
+          '$dlg.FileName = "选择此文件夹"',
+          'if ($env:VAC_PICK_DIR -and (Test-Path -LiteralPath $env:VAC_PICK_DIR -PathType Container)) { $dlg.InitialDirectory = $env:VAC_PICK_DIR }',
+          '$res = $dlg.ShowDialog($owner)',
+          '$owner.Dispose()',
+          'if ($res -eq [System.Windows.Forms.DialogResult]::OK) {',
+          '  if (Test-Path -LiteralPath $dlg.FileName -PathType Container) { Write-Output $dlg.FileName }',
+          '  else { Write-Output ([System.IO.Path]::GetDirectoryName($dlg.FileName)) }',
+          '}',
+        ].join('; ');
+        const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command', psScript], {
+          env: { ...process.env, VAC_PICK_DIR: startDir },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let out = '';
+        let err = '';
+        child.stdout?.on('data', (chunk: Buffer) => { out += chunk.toString('utf8'); });
+        child.stderr?.on('data', (chunk: Buffer) => { err += chunk.toString('utf8'); });
+        child.on('error', rejectPick);
+        child.on('close', code => {
+          const picked = out.trim();
+          if (picked) {
+            this.configStore.recordRecentDir(picked);
+            resolvePick(picked);
+          } else if (code && code !== 0 && err.trim()) {
+            rejectPick(new Error(err.trim()));
+          } else {
+            resolvePick(null);
+          }
+        });
+        return;
+      }
+
+      if (process.platform === 'darwin') {
+        const script = 'POSIX path of (choose folder with prompt "Select working directory")';
+        const child = spawn('osascript', ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        child.stdout?.on('data', (chunk: Buffer) => { out += chunk.toString('utf8'); });
+        child.on('error', rejectPick);
+        child.on('close', () => {
+          const picked = out.trim().replace(/\/+$/, '');
+          if (picked) { this.configStore.recordRecentDir(picked); }
+          resolvePick(picked || null);
+        });
+        return;
+      }
+
+      const child = spawn('zenity', ['--file-selection', '--directory', `--filename=${startDir}/`], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let out = '';
+      child.stdout?.on('data', (chunk: Buffer) => { out += chunk.toString('utf8'); });
+      child.on('error', err => rejectPick(err));
+      child.on('close', () => {
+        const picked = out.trim();
+        if (picked) { this.configStore.recordRecentDir(picked); }
+        resolvePick(picked || null);
+      });
+    });
   }
 
   async listFiles(dirPath: string): Promise<WebFileTreeEntry[]> {
@@ -1439,6 +1625,8 @@ export class WebSessionRuntime extends EventEmitter {
       compatible: providerApplies(p, kind),
     }));
     const usage = this.contextStats.snapshot(session.sessionId);
+    const caps = this.connector.capabilities(session.agentName);
+    const parent = session.sideChat ? this.store.get(session.sideChat.parentSessionId) : undefined;
     return {
       sessionId: session.sessionId,
       agentName: session.agentName,
@@ -1455,11 +1643,18 @@ export class WebSessionRuntime extends EventEmitter {
       customModels: resolveAgentCustomModels(session.agentName, snap, this.env),
       customModelsSupported: profile.customModels,
       modelProviders: providers,
-      liveProviderSwitch: profile.liveProviderSwitch,
+      liveProviderSwitch: session.sideChat ? false : profile.liveProviderSwitch,
       subagentModelsSupported: profile.subagentModel,
       subagentModel: this.subagentModels.get(session.sessionId) ?? null,
       usage,
       canRewind: this.cursors.hasRewindCursor(session.sessionId),
+      ephemeralFork: Boolean(caps?.fork && caps?.ephemeralFork),
+      ephemeral: session.ephemeral,
+      sideOf: session.sideChat ? {
+        parentSessionId: session.sideChat.parentSessionId,
+        parentTitle: parent?.title || session.title || 'Main session',
+        forkedAt: session.sideChat.forkedAt,
+      } : undefined,
     };
   }
 

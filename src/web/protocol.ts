@@ -54,6 +54,16 @@ export interface WebSessionMeta {
   subagentModel: string | null;
   usage?: SessionMeta['usage'];
   canRewind: boolean;
+  /** True when the agent advertises `sessionCapabilities.fork._meta.ephemeral`. */
+  ephemeralFork?: boolean;
+  /** True for ephemeral Side Chat sessions (no disk persistence, closed via session/close only). */
+  ephemeral?: boolean;
+  /** Populated on Side Chat sessions to identify the parent main session they were forked from. */
+  sideOf?: {
+    parentSessionId: string;
+    parentTitle: string;
+    forkedAt: string;
+  };
   /** Present when the session fell back to local read-only replay (e.g. locked by another Codex client). */
   readOnlyReason?: string;
 }
@@ -139,6 +149,8 @@ export type WebServerMessage =
   | { type: 'session.opened'; session: WebSessionMeta; snapshot: WebTranscriptSnapshot }
   | { type: 'session.meta'; sessionId: string; meta: WebSessionMeta }
   | { type: 'session.closed'; sessionId: string; reason: string }
+  | { type: 'side.opened'; session: WebSessionMeta; snapshot: WebTranscriptSnapshot; quote?: string }
+  | { type: 'side.closed'; sessionId: string; reason: string }
   | { type: 'transcript.append'; sessionId: string; entries: TranscriptEntry[]; tools?: Record<string, WebToolView> }
   | { type: 'transcript.appendText'; sessionId: string; entryId: string; offset: number; text: string }
   | { type: 'transcript.revise'; sessionId: string; entryId: string; patch: EntryPatch }
@@ -146,6 +158,7 @@ export type WebServerMessage =
   | { type: 'session.rewound'; sessionId: string; text: string; snapshot: WebTranscriptSnapshot }
   | { type: 'draft.options'; requestId?: string; options: WebDraftOptions }
   | { type: 'dirs.choices'; choices: WebDirectoryChoices }
+  | { type: 'dirs.picked'; requestId?: string; path: string | null; cancelled?: boolean; error?: string }
   | { type: 'files.listed'; requestId: string; path: string; entries: WebFileTreeEntry[]; error?: string }
   | { type: 'file.preview'; requestId: string; path: string; content?: string; truncated?: boolean; error?: string }
   | { type: 'settings.data'; settings: WebSettingsPayload }
@@ -176,9 +189,12 @@ export type WebClientMessage =
   | { type: 'provider.switch'; sessionId: string; providerId?: string; modelId?: string }
   | { type: 'session.rewind'; sessionId: string; entryId: string }
   | { type: 'session.close'; sessionId: string }
+  | { type: 'side.open'; requestId?: string; sourceSessionId: string; selectedText?: string }
+  | { type: 'side.close'; sessionId: string }
   | { type: 'draft.options'; requestId?: string; agentName?: string; providerId?: string }
   | { type: 'dirs.list' }
   | { type: 'dirs.favorite'; path: string; favorite: boolean }
+  | { type: 'dirs.pick'; requestId?: string; initialDir?: string }
   | { type: 'files.list'; requestId: string; path: string }
   | { type: 'file.preview'; requestId: string; path: string; maxBytes?: number }
   | { type: 'settings.get' }

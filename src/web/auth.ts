@@ -1,43 +1,58 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { WebAccessMode } from './env';
 
 export const SESSION_COOKIE_NAME = 'vac_web_session';
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) { return false; }
+  return timingSafeEqual(bufA, bufB);
+}
 
 export class WebAuth {
   readonly token: string;
   readonly mode: WebAccessMode;
-  private readonly sessions = new Set<string>();
+  private readonly revoked = new Set<string>();
 
   constructor(token: string, mode: WebAccessMode = 'full') {
     this.token = token || randomBytes(32).toString('hex');
     this.mode = mode;
   }
 
+  private signNonce(nonce: string): string {
+    return createHmac('sha256', this.token).update(`vac-web-session:${nonce}`).digest('hex');
+  }
+
+  private isValidSessionCookie(sid: string): boolean {
+    if (!sid || this.revoked.has(sid)) { return false; }
+    const dot = sid.indexOf('.');
+    if (dot <= 0 || dot === sid.length - 1) { return false; }
+    const nonce = sid.slice(0, dot);
+    const sig = sid.slice(dot + 1);
+    if (!/^[0-9a-f]{32}$/.test(nonce) || !/^[0-9a-f]{64}$/.test(sig)) { return false; }
+    return safeEqual(this.signNonce(nonce), sig);
+  }
+
   verifyToken(candidate: string | undefined | null): boolean {
     if (!candidate) { return false; }
-    const a = Buffer.from(this.token, 'utf8');
-    const b = Buffer.from(candidate, 'utf8');
-    if (a.length !== b.length) { return false; }
-    return timingSafeEqual(a, b);
+    return safeEqual(this.token, candidate);
   }
 
   issueSessionCookie(): { sid: string; header: string } {
-    const sid = randomBytes(32).toString('hex');
-    this.sessions.add(sid);
+    const nonce = randomBytes(16).toString('hex');
+    const sid = `${nonce}.${this.signNonce(nonce)}`;
     return {
       sid,
-      header: `${SESSION_COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Strict`,
+      header: `${SESSION_COOKIE_NAME}=${sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_MAX_AGE_SECONDS}`,
     };
   }
 
   clearSessionCookie(sid: string | undefined): string {
-    if (sid) { this.sessions.delete(sid); }
+    if (sid) { this.revoked.add(sid); }
     return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`;
-  }
-
-  revokeAllSessions(): void {
-    this.sessions.clear();
   }
 
   sessionIdFromRequest(req: IncomingMessage): string | undefined {
@@ -63,7 +78,7 @@ export class WebAuth {
 
   isAuthenticated(req: IncomingMessage): boolean {
     const sid = this.sessionIdFromRequest(req);
-    if (sid && this.sessions.has(sid)) { return true; }
+    if (sid && this.isValidSessionCookie(sid)) { return true; }
     const bearer = this.bearerFromRequest(req);
     if (bearer && this.verifyToken(bearer)) { return true; }
     return false;

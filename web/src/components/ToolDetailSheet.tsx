@@ -1,33 +1,56 @@
-import type { WebToolView } from '../types';
-import { formatDuration } from '../utils/format';
+import type { DetailItem } from '../types';
+import { copyToClipboard } from '../utils/clipboard';
+import { parentDir, shortDir } from '../utils/format';
+import { IconClose, IconCopy } from './Icons';
+import { ToolDetailContent } from './ToolDetailContent';
 
 interface ToolDetailSheetProps {
-  tool: WebToolView | null;
+  detail: DetailItem | null;
   filePreview: { path: string; content?: string; truncated?: boolean; error?: string; loading?: boolean } | null;
-  onCloseTool: () => void;
+  onCloseDetail: () => void;
   onCloseFile: () => void;
   onPreviewFile: (path: string) => void;
-}
-
-function safeJson(val: unknown): string {
-  if (typeof val === 'string') { return val; }
-  try { return JSON.stringify(val, null, 2); } catch { return String(val); }
+  onNotify?: (msg: string) => void;
 }
 
 export function ToolDetailSheet({
-  tool,
+  detail,
   filePreview,
-  onCloseTool,
+  onCloseDetail,
   onCloseFile,
   onPreviewFile,
+  onNotify,
 }: ToolDetailSheetProps) {
   if (filePreview) {
+    const fileName = shortDir(filePreview.path) || filePreview.path;
+    const dirName = parentDir(filePreview.path) || '';
     return (
-      <div className="sheet-backdrop" onClick={onCloseFile}>
+      <div className="sheet-backdrop top-layer" onClick={onCloseFile}>
         <div className="sheet full" onClick={e => e.stopPropagation()}>
           <div className="sheet-head">
-            <h3>{filePreview.path}</h3>
-            <button type="button" className="btn sm" onClick={onCloseFile}>关闭</button>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h3 title={filePreview.path}>{fileName}</h3>
+              {dirName && (
+                <div className="sheet-sub" title={filePreview.path}>{dirName}</div>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="icon-btn sm"
+                title="复制路径"
+                onClick={() => {
+                  void copyToClipboard(filePreview.path).then(ok => {
+                    if (ok) { onNotify?.('已复制文件路径'); }
+                  });
+                }}
+              >
+                <IconCopy size={15} />
+              </button>
+              <button type="button" className="icon-btn sm" title="关闭 (Esc)" onClick={onCloseFile}>
+                <IconClose size={16} />
+              </button>
+            </div>
           </div>
           <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column' }}>
             {filePreview.loading && <div className="notice-line">正在读取文件…</div>}
@@ -44,86 +67,25 @@ export function ToolDetailSheet({
     );
   }
 
-  if (!tool) { return null; }
+  if (!detail) { return null; }
+
+  const title = detail.kind === 'tool' ? detail.tool.title : detail.title;
 
   return (
-    <div className="sheet-backdrop" onClick={onCloseTool}>
+    <div className="sheet-backdrop" onClick={onCloseDetail}>
       <div className="sheet full" onClick={e => e.stopPropagation()}>
         <div className="sheet-head">
-          <h3>{tool.title}</h3>
-          <button type="button" className="btn sm" onClick={onCloseTool}>关闭</button>
+          <h3 title={title}>{title}</h3>
+          <button type="button" className="icon-btn sm" title="关闭 (Esc)" onClick={onCloseDetail}>
+            <IconClose size={16} />
+          </button>
         </div>
         <div className="sheet-body">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
-            {tool.status && <span className="tag">状态: {tool.status}</span>}
-            {tool.kind && <span className="tag">类型: {tool.kind}</span>}
-            {tool.elapsedMs !== undefined && <span className="tag">耗时: {formatDuration(tool.elapsedMs)}</span>}
-          </div>
-
-          {tool.description && (
-            <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{tool.description}</div>
-          )}
-
-          {tool.locations.length > 0 && (
-            <div className="field">
-              <label>关联文件（点击只读预览）</label>
-              {tool.locations.map((loc, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className="list-option"
-                  onClick={() => onPreviewFile(loc.path)}
-                >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13 }}>
-                    {loc.path}{loc.line ? `:${loc.line}` : ''}
-                  </span>
-                  <span>▸</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {tool.content.length > 0 && (
-            <div className="field">
-              <label>输出内容</label>
-              {tool.content.map((item, idx) => {
-                if (item.type === 'diff') {
-                  return (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {typeof item.path === 'string' && (
-                        <button type="button" className="mini-link" onClick={() => onPreviewFile(String(item.path))}>
-                          {String(item.path)}
-                        </button>
-                      )}
-                      <pre className="code-viewer" style={{ maxHeight: 280 }}>
-                        {typeof item.oldText === 'string' ? `--- old\n${item.oldText}\n` : ''}
-                        {typeof item.newText === 'string' ? `+++ new\n${item.newText}` : ''}
-                      </pre>
-                    </div>
-                  );
-                }
-                const inner = item.content as { text?: string } | undefined;
-                const text = typeof inner?.text === 'string' ? inner.text : safeJson(item);
-                return (
-                  <pre key={idx} className="code-viewer" style={{ maxHeight: 280 }}>
-                    {text}
-                  </pre>
-                );
-              })}
-            </div>
-          )}
-
-          {tool.rawInput !== undefined && (
-            <div className="field">
-              <label>输入参数</label>
-              <pre className="code-viewer" style={{ maxHeight: 200 }}>{safeJson(tool.rawInput)}</pre>
-            </div>
-          )}
-
-          {tool.rawOutput !== undefined && (
-            <div className="field">
-              <label>原始输出</label>
-              <pre className="code-viewer" style={{ maxHeight: 240 }}>{safeJson(tool.rawOutput)}</pre>
+          {detail.kind === 'tool' ? (
+            <ToolDetailContent tool={detail.tool} onPreviewFile={onPreviewFile} />
+          ) : (
+            <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 13.5 }}>
+              {detail.text}
             </div>
           )}
         </div>

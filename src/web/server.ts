@@ -208,6 +208,22 @@ export async function startWebServer(options: {
         case 'session.close':
           await runtime.closeSession(msg.sessionId);
           break;
+        case 'side.open': {
+          const opened = await runtime.openSideSession({
+            sourceSessionId: msg.sourceSessionId,
+            selectedText: msg.selectedText,
+          });
+          client.send({
+            type: 'side.opened',
+            session: opened.session,
+            snapshot: opened.snapshot,
+            quote: opened.quote,
+          } satisfies WebServerMessage);
+          break;
+        }
+        case 'side.close':
+          await runtime.closeSideSession(msg.sessionId);
+          break;
         case 'draft.options':
           client.send({
             type: 'draft.options',
@@ -227,6 +243,30 @@ export async function startWebServer(options: {
             type: 'dirs.choices',
             choices: runtime.getDirectoryChoices(),
           } satisfies WebServerMessage);
+          break;
+        case 'dirs.pick':
+          try {
+            const picked = await runtime.pickNativeDirectory(msg.initialDir);
+            client.send({
+              type: 'dirs.picked',
+              requestId: msg.requestId,
+              path: picked,
+              cancelled: picked === null,
+            } satisfies WebServerMessage);
+            if (picked) {
+              client.send({
+                type: 'dirs.choices',
+                choices: runtime.getDirectoryChoices(),
+              } satisfies WebServerMessage);
+            }
+          } catch (err) {
+            client.send({
+              type: 'dirs.picked',
+              requestId: msg.requestId,
+              path: null,
+              error: err instanceof Error ? err.message : String(err),
+            } satisfies WebServerMessage);
+          }
           break;
         case 'files.list':
           try {
